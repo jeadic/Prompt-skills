@@ -29,6 +29,7 @@ Prompt-skills/
     ├── security/
     │   ├── plugin.json
     │   └── skills/
+    │       ├── code-security-audit/
     │       └── comment-security-audit/
     ├── tools/
     │   ├── plugin.json
@@ -68,6 +69,7 @@ Prompt-skills/
 - **video-use**: Edición de vídeo por CLI con `ffmpeg` (cortes de silencio, audio, subtítulos, color).
 
 ### `security`
+- **code-security-audit**: Auditoría de seguridad en código, cifrado de credenciales, bases de datos (SQL/NoSQL) y configuración.
 - **comment-security-audit**: Escanea comentarios y diffs en busca de contraseñas, tokens, URLs internas/credenciales y notas de riesgo.
 
 ### `tools`
