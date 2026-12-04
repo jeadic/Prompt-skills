@@ -29,3 +29,4 @@ else
 fi
 
 exec "$PY_BIN" "$INSTALLER_PY" "$@"
+

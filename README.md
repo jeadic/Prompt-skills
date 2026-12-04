@@ -26,6 +26,10 @@ Prompt-skills/
     │   └── skills/
     │       ├── video-lens/
     │       └── video-use/
+    ├── production/
+    │   ├── plugin.json
+    │   └── skills/
+    │       └── uli/
     ├── security/
     │   ├── plugin.json
     │   └── skills/
@@ -67,6 +71,9 @@ Prompt-skills/
 ### `media`
 - **video-lens**: Resumen estructurado y reporte HTML con timestamps para vídeos de YouTube.
 - **video-use**: Edición de vídeo por CLI con `ffmpeg` (cortes de silencio, audio, subtítulos, color).
+
+### `production`
+- **uli**: Universal Linux Installer — genera `install.sh` POSIX portátil (cualquier distro, consola/TTY, init y `root`/`sudo`/`doas`/usuario).
 
 ### `security`
 - **code-security-audit**: Auditoría de seguridad en código, cifrado de credenciales, bases de datos (SQL/NoSQL) y configuración.
