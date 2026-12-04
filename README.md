@@ -36,6 +36,11 @@ Prompt-skills/
     │   └── skills/
     │       ├── code-security-audit/
     │       └── comment-security-audit/
+    ├── strict-code/
+    │   ├── plugin.json
+    │   ├── hooks.json
+    │   └── skills/
+    │       └── strict-code/
     ├── tools/
     │   ├── plugin.json
     │   └── skills/
@@ -82,6 +87,9 @@ Prompt-skills/
 ### `security`
 - **code-security-audit**: Auditoría de seguridad en código, cifrado de credenciales, bases de datos (SQL/NoSQL) y configuración.
 - **comment-security-audit**: Escanea comentarios y diffs en busca de contraseñas, tokens, URLs internas/credenciales y notas de riesgo.
+
+### `strict-code`
+- **strict-code**: Bloqueo estricto sin dilución para impedir crear/editar código hasta recibir `unlock-code` (con `hooks.json` `PreInvocation` + `PreToolUse` en Antigravity).
 
 ### `tools`
 - **agent-browser**: Automatización web con la CLI `agent-browser` mediante snapshots (`@e1`, `@e2`).
