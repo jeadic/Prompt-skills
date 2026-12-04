@@ -29,6 +29,7 @@ Prompt-skills/
     ├── production/
     │   ├── plugin.json
     │   └── skills/
+    │       ├── repo-flow/
     │       └── uli/
     ├── security/
     │   ├── plugin.json
@@ -46,16 +47,18 @@ Prompt-skills/
             ├── caveman/
             ├── find-skills/
             ├── grill-me/
-            └── skill-creator/
+            ├── skill-creator/
+            └── tan/
 ```
 
 ## Categorías y Skills
 
 ### `workflow`
 - **caveman**: Respuestas ultracondensadas para ahorrar tokens de salida sin perder precisión técnica.
-- **find-skills**: Búsqueda, auditoría e instalación de skills en registries y Marketplace.
+- **find-skills**: Búsqueda, auditoría e instalación de skills en registries, Forgejo y Marketplace.
 - **grill-me**: Entrevista técnica paso a paso para cerrar decisiones de diseño antes de escribir código.
 - **skill-creator**: Diseño, redacción y auditoría de nuevas skills (`SKILL.md`).
+- **tan**: *Take a Note* — anota cambios propuestos para más adelante sin tocar código al momento.
 
 ### `design`
 - **canvas-design**: Diseño de gráficos/pósters (SVG/PNG/PDF) y renderizado interactivo en HTML5 Canvas.
@@ -73,6 +76,7 @@ Prompt-skills/
 - **video-use**: Edición de vídeo por CLI con `ffmpeg` (cortes de silencio, audio, subtítulos, color).
 
 ### `production`
+- **repo-flow**: Gobernanza Git (`develop`/`stable`, tags `Vn.0.x`), `DEV_LOG.md`, `CHANGELOG.md`, OTA, `systemd` y `PENDIENTES.md`.
 - **uli**: Universal Linux Installer — genera `install.sh` POSIX portátil (cualquier distro, consola/TTY, init y `root`/`sudo`/`doas`/usuario).
 
 ### `security`
