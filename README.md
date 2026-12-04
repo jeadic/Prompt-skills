@@ -67,7 +67,38 @@ Prompt-skills/
 - **agent-browser**: Automatización web con la CLI `agent-browser` mediante snapshots (`@e1`, `@e2`).
 - **docx**: Creación, lectura y edición programática de documentos Word (`.docx`).
 
-## Uso en Antigravity
+## Instalación (Windows / macOS / Linux)
+
+Incluye `install.py` (motor multiplataforma, sin dependencias) y lanzadores `install.ps1` (Windows) / `install.sh` (macOS/Linux):
+
+```bash
+# Ver categorías y skills
+python install.py --list
+
+# Instalar en todas las IAs detectables (por defecto modo link)
+python install.py --target all
+
+# Solo en Antigravity y Claude Code, copiando archivos
+python install.py --target antigravity,claude --mode copy
+
+# Filtrar categorías
+python install.py --target cursor --categories workflow,tools
+
+# Instalar solo en el proyecto actual (.agents/skills)
+python install.py --target project
+
+# Desinstalar
+python install.py --target all --uninstall
+```
+
+### Lanzadores nativos
+- **Windows:** `.\install.ps1 -t all`
+- **macOS / Linux:** `./install.sh -t all`
+
+### Destinos soportados
+`antigravity` (`~/.gemini/config/plugins.json`), `claude`, `cursor`, `codex`, `gemini`, `windsurf`, `opencode`, `agents` (`~/.agents/skills`), `project` (`./.agents/skills`), `all`.
+
+## Uso manual en Antigravity
 
 Registra la carpeta `plugins` en `~/.gemini/config/plugins.json`:
 
