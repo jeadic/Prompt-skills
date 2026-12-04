@@ -1,0 +1,22 @@
+{
+  "command": "node",
+  "args": ["main.mjs"],
+  "restart_policy": "on-failure",
+  "display_name": "Prompt Skills",
+  "description": "Side panel with one-click Strict-Code lock toggle and skill launcher buttons for the current conversation.",
+  "has_web_ui": true,
+  "agent_permissions": {
+    "allows_user_interactions": true
+  },
+  "ui_config": {
+    "display_name": "Prompt Skills",
+    "views": [
+      {
+        "path": "/",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
+        "title": "Prompt Skills"
+      }
+    ]
+  }
+}
+

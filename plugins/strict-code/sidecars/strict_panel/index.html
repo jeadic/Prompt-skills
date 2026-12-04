@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Prompt Skills</title>
+  <script src="/preload.js"></script>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main class="shell">
+    <section class="lock-card" id="lockCard">
+      <div class="lock-head">
+        <div>
+          <p class="eyebrow">Control de escritura</p>
+          <h1 class="title">Strict Code</h1>
+        </div>
+        <span class="badge" id="lockBadge">...</span>
+      </div>
+      <p class="lock-desc" id="lockDesc">Comprobando estado de la conversación...</p>
+      <div class="lock-actions">
+        <button type="button" class="btn-primary" id="toggleLockBtn">Cargando...</button>
+      </div>
+    </section>
+
+    <section class="launcher">
+      <div class="launcher-head">
+        <h2>Lanzar Skill</h2>
+        <input type="search" id="searchInput" class="search" placeholder="Filtrar skills..." aria-label="Filtrar skills">
+      </div>
+      <label class="note-label" for="extraPrompt">Nota opcional al lanzar (se añade al prompt)</label>
+      <textarea id="extraPrompt" class="note-input" rows="2" placeholder="Ej: revisa este módulo o crea el plan primero..."></textarea>
+      <div id="statusToast" class="toast" role="status" aria-live="polite"></div>
+      <div id="skillsContainer" class="categories"></div>
+    </section>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>
+

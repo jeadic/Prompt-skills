@@ -39,6 +39,7 @@ Prompt-skills/
     ├── strict-code/
     │   ├── plugin.json
     │   ├── hooks.json
+    │   ├── sidecars/strict_panel/
     │   └── skills/
     │       └── strict-code/
     ├── tools/
@@ -89,7 +90,7 @@ Prompt-skills/
 - **comment-security-audit**: Escanea comentarios y diffs en busca de contraseñas, tokens, URLs internas/credenciales y notas de riesgo.
 
 ### `strict-code`
-- **strict-code**: Bloqueo estricto sin dilución para impedir crear/editar código hasta recibir `unlock-code` (con `hooks.json` `PreInvocation` + `PreToolUse` en Antigravity).
+- **strict-code**: Bloqueo estricto sin dilución para impedir crear/editar código hasta recibir `unlock-code` (con `hooks.json` `PreInvocation` + `PreToolUse` y panel lateral Sidecar en Antigravity).
 
 ### `tools`
 - **agent-browser**: Automatización web con la CLI `agent-browser` mediante snapshots (`@e1`, `@e2`).

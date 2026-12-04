@@ -2,3 +2,4 @@
   "name": "prompt-skills-strict-code",
   "description": "Strict no-code lock mode enforced across turns via Antigravity PreInvocation and PreToolUse hooks."
 }
+

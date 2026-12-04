@@ -22,3 +22,4 @@ Enforce a hard, non-diluting lock against writing or generating code until the u
 2. **No implementation code in chat**: Do not output code patches, scripts, or implementation snippets unless the user asks for a purely conceptual example or unlocks code mode.
 3. **Allowed actions**: Inspect/read files, search, ask clarifying questions (`grill-me`), and present architecture/plans.
 4. **Stay locked across turns**: Never assume a follow-up question unlocks code mode; wait for `unlock-code` or explicit approval to write code.
+

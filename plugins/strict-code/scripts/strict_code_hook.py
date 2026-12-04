@@ -22,9 +22,11 @@ ACTIVATE_PATTERNS = (
 
 
 def state_file_path() -> Path:
-    """Return persistent JSON state path for conversation strict-code flags."""
-    base = os.environ.get("PLUGIN_DATA") or str(Path.home() / ".gemini" / "config")
-    base_dir = Path(base)
+    """Return shared persistent JSON state path for conversation strict-code flags."""
+    override = os.environ.get("STRICT_CODE_STATE_FILE")
+    if override:
+        return Path(override)
+    base_dir = Path.home() / ".gemini" / "config"
     if not base_dir.exists():
         try:
             base_dir.mkdir(parents=True, exist_ok=True)
@@ -178,3 +180,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
