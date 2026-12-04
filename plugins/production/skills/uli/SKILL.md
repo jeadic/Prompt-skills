@@ -24,6 +24,7 @@ Generate a rock-solid, strict POSIX `#!/bin/sh` `install.sh` tailored to the tar
    - **Console/TTY safe**: Detect interactive TTY vs `curl | sh` pipe vs `CI`; disable ANSI colors on non-TTY or `NO_COLOR`. Prompt only when interactive and `--yes` is not set.
    - **Privilege adaptive**: Detect `root` (`id -u = 0`), `sudo`, `doas`, or unprivileged user (`--user` / `~/.local`). Abort clearly if `REQUIRE_ROOT=1` and no escalation tool exists.
    - **Distro & init agnostic**: Detect `/etc/os-release`, arch (`amd64`/`arm64`), package manager (`apt-get`, `dnf`, `yum`, `pacman`, `zypper`, `apk`, `xbps-install`, `brew`), and init (`systemd`, `openrc`, `runit`, `none`).
+   - **Detect & install missing deps**: Populate `REQUIRED_CMDS` (`cmd` or `cmd:logical_pkg`) and call `ensure_deps` so it checks `command -v` first, maps distro package names via `map_pkg`, installs only missing packages, and re-verifies after install.
    - **Standard CLI & safety**: Support `--prefix`, `--user`, `--yes/-y`, `--dry-run`, `--uninstall`, `--help`; clean temp dirs via `trap`; verify SHA-256 checksums for remote downloads; never hardcode secrets.
    - **Line endings**: Ensure `install.sh` uses **LF (`\n`)**, never CRLF (`\r\n`), especially when authored on Windows.
 4. **Mandatory Verification**:

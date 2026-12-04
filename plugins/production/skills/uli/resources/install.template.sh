@@ -4,7 +4,8 @@ set -eu
 
 APP_NAME="my-app"
 APP_VERSION="0.1.0"
-REQUIRE_ROOT=0   # 1 = abort if neither root nor sudo/doas; 0 = fallback to ~/.local
+REQUIRE_ROOT=0      # 1 = abort if neither root nor sudo/doas; 0 = fallback to ~/.local
+REQUIRED_CMDS=""    # Space-separated "cmd" or "cmd:logical_pkg" (e.g. "curl git python3")
 
 DRY_RUN=0
 ASSUME_YES=0
@@ -195,23 +196,80 @@ confirm_prompt() {
     esac
 }
 
-# --- Cross-Distro Package Installer ---
+# --- Cross-Distro Package Detection & Installer ---
+APT_UPDATED=0
+
+map_pkg() {
+    logical="$1"
+    case "$logical:$PKG_MGR" in
+        sqlite:apt-get|sqlite:dnf|sqlite:yum|sqlite:zypper) printf 'sqlite3' ;;
+        python3-venv:apt-get) printf 'python3-venv' ;;
+        python3-venv:*)       printf 'python3' ;;
+        build:apt-get)        printf 'build-essential' ;;
+        build:pacman)         printf 'base-devel' ;;
+        build:apk)            printf 'build-base' ;;
+        build:dnf|build:yum)  printf 'gcc make' ;;
+        *)                    printf '%s' "$logical" ;;
+    esac
+}
+
 pkg_install() {
     [ "$#" -gt 0 ] || return 0
-    [ "$PRIV_MODE" != "user" ] || die "Cannot install system packages ($*) without root/sudo/doas."
-    info "Installing packages ($PKG_MGR): $*"
+    if [ "$PRIV_MODE" = "user" ] && [ "$PKG_MGR" != "brew" ]; then
+        die "Missing packages ($*) require root/sudo/doas to install."
+    fi
+    info "Installing missing packages ($PKG_MGR): $*"
     case "$PKG_MGR" in
-        apt-get) run_priv env DEBIAN_FRONTEND=noninteractive apt-get update -qq
-                 run_priv env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$@" ;;
-        dnf)     run_priv dnf install -y -q "$@" ;;
-        yum)     run_priv yum install -y -q "$@" ;;
-        pacman)  run_priv pacman -Sy --noconfirm --needed "$@" ;;
-        zypper)  run_priv zypper --non-interactive install -y "$@" ;;
-        apk)     run_priv apk add --no-cache "$@" ;;
+        apt-get)
+            if [ "$APT_UPDATED" -eq 0 ]; then
+                run_priv env DEBIAN_FRONTEND=noninteractive apt-get update -qq
+                APT_UPDATED=1
+            fi
+            run_priv env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$@" ;;
+        dnf)          run_priv dnf install -y -q "$@" ;;
+        yum)          run_priv yum install -y -q "$@" ;;
+        pacman)       run_priv pacman -Sy --noconfirm --needed "$@" ;;
+        zypper)       run_priv zypper --non-interactive install -y "$@" ;;
+        apk)          run_priv apk add --no-cache "$@" ;;
         xbps-install) run_priv xbps-install -Sy "$@" ;;
-        brew)    run_cmd brew install "$@" ;;
-        *)       die "No supported package manager found to install: $*" ;;
+        brew)         run_cmd brew install "$@" ;;
+        *)            die "No supported package manager found to install: $*" ;;
     esac
+}
+
+# Check each "cmd" or "cmd:logical_pkg"; install only what is missing and re-verify
+ensure_deps() {
+    spec_list="$1"
+    [ -n "$spec_list" ] || return 0
+    missing_pkgs=""
+    missing_cmds=""
+
+    for spec in $spec_list; do
+        cmd_name="${spec%%:*}"
+        logical_pkg="${spec#*:}"
+        [ "$logical_pkg" != "$spec" ] || logical_pkg="$cmd_name"
+        if ! command -v "$cmd_name" >/dev/null 2>&1; then
+            mapped=$(map_pkg "$logical_pkg")
+            missing_cmds="${missing_cmds} ${cmd_name}"
+            for p in $mapped; do
+                case " $missing_pkgs " in
+                    *" $p "*) ;;
+                    *) missing_pkgs="${missing_pkgs} $p" ;;
+                esac
+            done
+        fi
+    done
+
+    [ -n "$missing_pkgs" ] || return 0
+    info "Missing dependencies:${missing_cmds}"
+    # shellcheck disable=SC2086
+    pkg_install $missing_pkgs
+
+    if [ "$DRY_RUN" -eq 0 ]; then
+        for cmd_name in $missing_cmds; do
+            command -v "$cmd_name" >/dev/null 2>&1 || die "Dependency still missing after install: $cmd_name"
+        done
+    fi
 }
 
 # --- Safe Download + SHA-256 Check ---
@@ -267,6 +325,7 @@ main() {
     fi
 
     confirm_prompt "Install ${APP_NAME} v${APP_VERSION} to ${PREFIX}?" || exit 0
+    ensure_deps "$REQUIRED_CMDS"
     do_install
     info "Done. Ensure ${BIN_DIR} is in PATH."
 }
