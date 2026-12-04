@@ -8,6 +8,8 @@ Repositorio personal de *skills* para agentes de IA (compatible con Antigravity 
 Prompt-skills/
 ├── plugin.json
 └── skills/
+    ├── agent-browser/
+    │   └── SKILL.md
     ├── caveman/
     │   └── SKILL.md
     └── grill-me/
@@ -16,6 +18,7 @@ Prompt-skills/
 
 ## Skills incluidas
 
+- **agent-browser**: Automatización web con la CLI `agent-browser` mediante snapshots del árbol de accesibilidad (`@e1`, `@e2`).
 - **caveman**: Respuestas ultracondensadas para ahorrar tokens de salida sin perder precisión técnica.
 - **grill-me**: Entrevista técnica paso a paso para cerrar decisiones de diseño antes de escribir código.
 
@@ -46,3 +49,4 @@ Copia o registra la raíz del repo en `~/.gemini/config/plugins.json`:
   ]
 }
 ```
+
