@@ -14,9 +14,9 @@ Locate, vet, and install reusable agent skills before reinventing workflows.
 
 1. **Installed / local**: Check active workspace `.agents/skills/`, global `~/.gemini/config/skills/`, `~/.gemini/config/plugins.json`, and installed plugins.
 2. **Private Forgejo** (user's own repos):
-   - Run helper script (uses `$FORGEJO_URL` or git `origin`, and `$FORGEJO_TOKEN` if instance requires auth):
+   - Run [search_forgejo.py](./scripts/search_forgejo.py) (resolving its path relative to this `SKILL.md`; uses `$FORGEJO_URL` or git `origin`, and `$FORGEJO_TOKEN` when auth is required):
      ```bash
-     python plugins/workflow/skills/find-skills/scripts/search_forgejo.py "<query>"
+     python "<skill-dir>/scripts/search_forgejo.py" "<query>"
      ```
    - If Forgejo returns 401/403 without `FORGEJO_TOKEN`, tell the user to set `FORGEJO_TOKEN` (or `git pull` their local clone) instead of bypassing auth.
 3. **Antigravity Marketplace**: Use `search_marketplace` for plugins and skills matching the capability or product.
