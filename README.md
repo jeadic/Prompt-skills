@@ -9,18 +9,39 @@ Prompt-skills/
 ├── plugin.json
 └── skills/
     ├── agent-browser/
-    │   └── SKILL.md
+    ├── ai-seo/
+    ├── canvas-design/
     ├── caveman/
-    │   └── SKILL.md
-    └── grill-me/
-        └── SKILL.md
+    ├── content-strategy/
+    ├── docx/
+    ├── find-skills/
+    ├── frontend-design/
+    ├── grill-me/
+    ├── pricing/
+    ├── seo-audit/
+    ├── skill-creator/
+    ├── video-lens/
+    ├── video-use/
+    └── web-design-guidelines/
 ```
 
 ## Skills incluidas
 
 - **agent-browser**: Automatización web con la CLI `agent-browser` mediante snapshots del árbol de accesibilidad (`@e1`, `@e2`).
+- **ai-seo**: Optimización para buscadores con IA y citabilidad en LLMs (GEO/AEO, `llms.txt`, estructura extractable).
+- **canvas-design**: Diseño de gráficos/pósters (SVG/PNG/PDF) y renderizado interactivo en HTML5 Canvas.
 - **caveman**: Respuestas ultracondensadas para ahorrar tokens de salida sin perder precisión técnica.
+- **content-strategy**: Pilares de contenido, clusters por intención de búsqueda y roadmap editorial.
+- **docx**: Creación, lectura y edición programática de documentos Word (`.docx`).
+- **find-skills**: Búsqueda, auditoría e instalación de skills en registries y Marketplace.
+- **frontend-design**: Diseño UI distintivo y producción frontend sin estética genérica.
 - **grill-me**: Entrevista técnica paso a paso para cerrar decisiones de diseño antes de escribir código.
+- **pricing**: Estrategia de precios, métrica de valor, tiers SaaS y copy de página de pricing.
+- **seo-audit**: Auditoría técnica y on-page de SEO, indexabilidad, Core Web Vitals y schema.
+- **skill-creator**: Diseño, redacción y auditoría de nuevas skills (`SKILL.md`) ligeras y bien disparadas.
+- **video-lens**: Resumen estructurado y reporte HTML con timestamps para vídeos de YouTube.
+- **video-use**: Edición de vídeo por CLI con `ffmpeg` (cortes de silencio, audio, subtítulos, color).
+- **web-design-guidelines**: Checklist de auditoría UI/UX, accesibilidad WCAG, formularios y responsive.
 
 ## Uso en Antigravity
 

@@ -43,3 +43,4 @@ Pull on demand only when task matches:
 - Exploratory QA: `agent-browser skills get dogfood`
 - Slack workspace: `agent-browser skills get slack`
 - HAR -> API client: `agent-browser skills get derive-client`
+

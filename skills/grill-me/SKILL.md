@@ -18,3 +18,4 @@ Interview the user relentlessly until every branch of the design tree is resolve
 4. **Follow dependencies**: Each answer unlocks or prunes downstream questions. Do not move to code until blocking decisions are closed.
 5. **Explore before asking**: If an answer exists in the repo or config files, check the files first instead of asking the user.
 6. **Close with a crisp spec**: Once all branches are resolved, output a short decision summary (scope, stack, architecture, non-goals, next step) and ask for confirmation to start building.
+

@@ -29,3 +29,4 @@ Reduce output tokens aggressively. Drop filler, keep exact technical truth.
 ## Exit
 
 Return to normal prose when the user asks (`modo normal`, `stop caveman`) or when writing user-facing documentation/artifacts that require full prose.
+
