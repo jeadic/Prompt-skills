@@ -4,13 +4,20 @@ set -eu
 
 APP_NAME="my-app"
 APP_VERSION="0.1.0"
-REQUIRE_ROOT=0      # 1 = abort if neither root nor sudo/doas; 0 = fallback to ~/.local
-REQUIRED_CMDS=""    # Space-separated "cmd" or "cmd:logical_pkg" (e.g. "curl git python3")
+REQUIRE_ROOT=0        # 1 = require root/sudo/doas; 0 = adaptive XDG/rootless fallback
+SUPPORTED_ARCHES=""   # Space-separated (e.g. "amd64 arm64"); empty = any
+MIN_DISK_MB=20        # Minimum free disk space in MB at install target
+# Space-separated requirements:
+#   "cmd" | "cmd:logical_pkg" | "cmd>=ver[:logical_pkg]" | "probe:<name>[:logical_pkg]"
+# Built-in probes: py-venv, py-pip, pkg-config, systemd-user
+REQUIRED_CMDS=""
 
 DRY_RUN=0
 ASSUME_YES=0
 UNINSTALL=0
 FORCE_USER=0
+FORCE_ROOTLESS=0
+MODIFY_PATH=0
 CUSTOM_PREFIX=""
 
 # --- Console / TTY / Color Detection ---
@@ -30,7 +37,7 @@ warn() { if [ "$USE_COLOR" -eq 1 ]; then printf '\033[1;33m[warn]\033[0m %s\n' "
 err()  { if [ "$USE_COLOR" -eq 1 ]; then printf '\033[1;31m[err]\033[0m %s\n' "$*" >&2; else printf '[err] %s\n' "$*" >&2; fi; }
 die()  { err "$*"; exit 1; }
 
-# --- Cleanup & Rollback Trap ---
+# --- Cleanup Trap ---
 TMP_DIR=""
 cleanup() {
     if [ -n "$TMP_DIR" ] && [ -d "$TMP_DIR" ]; then
@@ -44,7 +51,9 @@ usage() {
     cat <<EOF
 Usage: $0 [options]
   --prefix DIR    Install prefix (default: /usr/local or ~/.local)
-  --user          Force unprivileged user-local install (~/.local)
+  --user          Install to XDG user paths (~/.local), using sudo only if needed for system deps
+  --rootless      Strictly unprivileged mode (never invoke sudo/doas; user tools/portable only)
+  --modify-path   Idempotently add install bin dir to shell profile if missing from PATH
   -y, --yes       Non-interactive mode (accept defaults)
   --dry-run       Print actions without modifying the system
   --uninstall     Remove installed files and service
@@ -60,13 +69,15 @@ while [ "$#" -gt 0 ]; do
             CUSTOM_PREFIX="$2"; shift 2 ;;
         --prefix=*)
             CUSTOM_PREFIX="${1#*=}"; shift ;;
-        --user)      FORCE_USER=1; shift ;;
-        -y|--yes)    ASSUME_YES=1; shift ;;
-        --dry-run)   DRY_RUN=1; shift ;;
-        --uninstall) UNINSTALL=1; shift ;;
-        -v|--version) printf '%s %s\n' "$APP_NAME" "$APP_VERSION"; exit 0 ;;
-        -h|--help)   usage; exit 0 ;;
-        *)           die "Unknown option: $1 (try --help)" ;;
+        --user)        FORCE_USER=1; shift ;;
+        --rootless)    FORCE_ROOTLESS=1; FORCE_USER=1; shift ;;
+        --modify-path) MODIFY_PATH=1; shift ;;
+        -y|--yes)      ASSUME_YES=1; shift ;;
+        --dry-run)     DRY_RUN=1; shift ;;
+        --uninstall)   UNINSTALL=1; shift ;;
+        -v|--version)  printf '%s %s\n' "$APP_NAME" "$APP_VERSION"; exit 0 ;;
+        -h|--help)     usage; exit 0 ;;
+        *)             die "Unknown option: $1 (try --help)" ;;
     esac
 done
 
@@ -87,21 +98,29 @@ detect_env() {
     DISTRO_ID="unknown"
     DISTRO_LIKE=""
     if [ -r /etc/os-release ]; then
-        # Parse safely without sourcing untrusted content
         DISTRO_ID=$(awk -F= '/^ID=/{gsub(/"/,"",$2); print $2; exit}' /etc/os-release)
         DISTRO_LIKE=$(awk -F= '/^ID_LIKE=/{gsub(/"/,"",$2); print $2; exit}' /etc/os-release)
     fi
 
     PKG_MGR="none"
-    for pm in apt-get dnf yum pacman zypper apk xbps-install emerge nix-env brew; do
-        if command -v "$pm" >/dev/null 2>&1; then
-            PKG_MGR="$pm"; break
+    for _pm in apt-get dnf yum pacman zypper apk xbps-install emerge nix-env brew; do
+        if command -v "$_pm" >/dev/null 2>&1; then
+            PKG_MGR="$_pm"; break
+        fi
+    done
+
+    USER_PKG_MGR="none"
+    for _upm in brew nix-env uv pipx; do
+        if command -v "$_upm" >/dev/null 2>&1; then
+            USER_PKG_MGR="$_upm"; break
         fi
     done
 
     INIT_SYS="none"
     if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
         INIT_SYS="systemd"
+    elif command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
+        INIT_SYS="systemd-user"
     elif command -v rc-service >/dev/null 2>&1; then
         INIT_SYS="openrc"
     elif command -v sv >/dev/null 2>&1; then
@@ -109,51 +128,76 @@ detect_env() {
     fi
 
     ENV_KIND="host"
-    if [ -f /.dockerenv ] || grep -qaE 'docker|lxc|kubepods' /proc/1/cgroup 2>/dev/null; then
+    if [ -f /.dockerenv ] || [ -f /run/.containerenv ] || grep -qE 'docker|lxc|kubepods|containerd' /proc/1/cgroup 2>/dev/null; then
         ENV_KIND="container"
     elif grep -qi 'microsoft' /proc/version 2>/dev/null; then
         ENV_KIND="wsl"
     fi
 }
 
-# --- Privilege & Prefix Detection ---
+# --- Privilege & XDG Path Detection ---
 detect_privileges() {
     UID_NUM=$(id -u)
     PRIV_CMD=""
-    PRIV_MODE="user"
+    PKG_PRIV_CMD=""
+    PRIV_MODE="rootless"
+
+    if [ "$FORCE_ROOTLESS" -eq 0 ]; then
+        if [ "$UID_NUM" -eq 0 ]; then
+            PKG_PRIV_CMD=""
+            PRIV_MODE="root"
+        elif command -v sudo >/dev/null 2>&1; then
+            if sudo -n true 2>/dev/null || [ "$HAS_STDIN_TTY" -eq 1 ] || [ -r /dev/tty ]; then
+                PKG_PRIV_CMD="sudo"
+                PRIV_MODE="sudo"
+            fi
+        elif command -v doas >/dev/null 2>&1; then
+            if [ "$HAS_STDIN_TTY" -eq 1 ] || [ -r /dev/tty ]; then
+                PKG_PRIV_CMD="doas"
+                PRIV_MODE="doas"
+            fi
+        fi
+    fi
 
     if [ "$FORCE_USER" -eq 1 ]; then
         PRIV_MODE="user"
-    elif [ "$UID_NUM" -eq 0 ]; then
-        PRIV_MODE="root"
-    elif command -v sudo >/dev/null 2>&1; then
-        if sudo -n true 2>/dev/null || [ "$HAS_STDIN_TTY" -eq 1 ] || [ -r /dev/tty ]; then
-            PRIV_CMD="sudo"
-            PRIV_MODE="sudo"
-        fi
-    elif command -v doas >/dev/null 2>&1; then
-        PRIV_CMD="doas"
-        PRIV_MODE="doas"
+        PRIV_CMD=""
+        [ "$FORCE_ROOTLESS" -eq 1 ] && PRIV_MODE="rootless"
+    else
+        PRIV_CMD="$PKG_PRIV_CMD"
     fi
 
-    if [ "$REQUIRE_ROOT" -eq 1 ] && [ "$PRIV_MODE" = "user" ]; then
-        die "Root privileges required (run as root or install/configure sudo or doas)."
+    if [ "$REQUIRE_ROOT" -eq 1 ] && { [ "$PRIV_MODE" = "user" ] || [ "$PRIV_MODE" = "rootless" ]; }; then
+        die "Root privileges required (run as root or install/configure sudo or doas; do not use --rootless)."
     fi
 
     if [ -n "$CUSTOM_PREFIX" ]; then
         PREFIX="$CUSTOM_PREFIX"
-    elif [ "$PRIV_MODE" = "user" ]; then
+        BIN_DIR="${PREFIX}/bin"
+        DATA_DIR="${PREFIX}/share/${APP_NAME}"
+    elif [ "$PRIV_MODE" = "user" ] || [ "$PRIV_MODE" = "rootless" ]; then
         PREFIX="${HOME}/.local"
+        BIN_DIR="${XDG_BIN_HOME:-$PREFIX/bin}"
+        DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/${APP_NAME}"
     else
         PREFIX="/usr/local"
+        BIN_DIR="${PREFIX}/bin"
+        DATA_DIR="${PREFIX}/share/${APP_NAME}"
     fi
 
-    BIN_DIR="${PREFIX}/bin"
-    if [ "$PRIV_MODE" = "user" ]; then
+    if [ "$PRIV_MODE" = "user" ] || [ "$PRIV_MODE" = "rootless" ]; then
         CONF_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/${APP_NAME}"
+        STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/${APP_NAME}"
     else
         CONF_DIR="/etc/${APP_NAME}"
+        STATE_DIR="/var/lib/${APP_NAME}"
     fi
+
+    # Make $BIN_DIR visible to command -v during this run (for rootless portable tools)
+    case ":${PATH:-}:" in
+        *":${BIN_DIR}:"*) ;;
+        *) PATH="${BIN_DIR}:${PATH:-}"; export PATH ;;
+    esac
 }
 
 run_cmd() {
@@ -176,133 +220,392 @@ run_priv() {
     fi
 }
 
+run_pkg_priv() {
+    if [ "$DRY_RUN" -eq 1 ]; then
+        printf '[dry-run] %s %s\n' "${PKG_PRIV_CMD:-}" "$*"
+        return 0
+    fi
+    if [ -n "$PKG_PRIV_CMD" ]; then
+        "$PKG_PRIV_CMD" "$@"
+    else
+        "$@"
+    fi
+}
+
 confirm_prompt() {
-    msg="$1"
+    _cp_msg="$1"
     if [ "$ASSUME_YES" -eq 1 ] || [ -n "${CI:-}" ]; then
         return 0
     fi
     if [ "$HAS_STDIN_TTY" -eq 1 ]; then
-        printf '%s [y/N]: ' "$msg"
-        read -r ans
+        printf '%s [y/N]: ' "$_cp_msg"
+        read -r _cp_ans || _cp_ans=""
     elif [ -r /dev/tty ]; then
-        printf '%s [y/N]: ' "$msg" >/dev/tty
-        read -r ans </dev/tty
+        printf '%s [y/N]: ' "$_cp_msg" >/dev/tty
+        read -r _cp_ans </dev/tty || _cp_ans=""
     else
         die "Non-interactive shell without TTY (e.g. curl|sh). Re-run with --yes."
     fi
-    case "$ans" in
+    case "$_cp_ans" in
         y|Y|yes|YES) return 0 ;;
         *) return 1 ;;
     esac
 }
 
-# --- Cross-Distro Package Detection & Installer ---
+# --- Cross-Distro Package Mapping & Version Helpers ---
 APT_UPDATED=0
 
+version_ge() {
+    # POSIX semver-prefix comparison: returns 0 if $1 >= $2
+    awk -v v1="$1" -v v2="$2" 'BEGIN {
+        n1 = split(v1, a, /[^0-9]+/);
+        n2 = split(v2, b, /[^0-9]+/);
+        n = (n1 > n2 ? n1 : n2);
+        for (i = 1; i <= n; i++) {
+            x = (i in a && a[i] != "" ? a[i] + 0 : 0);
+            y = (i in b && b[i] != "" ? b[i] + 0 : 0);
+            if (x > y) exit 0;
+            if (x < y) exit 1;
+        }
+        exit 0;
+    }'
+}
+
+extract_cmd_version() {
+    _ec_cmd="$1"
+    ("$_ec_cmd" --version 2>&1 || "$_ec_cmd" -V 2>&1 || true) | awk '
+        match($0, /[0-9]+\.[0-9]+(\.[0-9]+)?/) {
+            print substr($0, RSTART, RLENGTH); exit
+        }'
+}
+
 map_pkg() {
-    logical="$1"
-    case "$logical:$PKG_MGR" in
-        sqlite:apt-get|sqlite:dnf|sqlite:yum|sqlite:zypper) printf 'sqlite3' ;;
-        python3-venv:apt-get) printf 'python3-venv' ;;
-        python3-venv:*)       printf 'python3' ;;
-        build:apt-get)        printf 'build-essential' ;;
-        build:pacman)         printf 'base-devel' ;;
-        build:apk)            printf 'build-base' ;;
-        build:dnf|build:yum)  printf 'gcc make' ;;
-        *)                    printf '%s' "$logical" ;;
+    _mp_logical="$1"
+    _mp_mgr="${2:-$PKG_MGR}"
+    case "$_mp_logical:$_mp_mgr" in
+        sqlite:apt-get|sqlite:dnf|sqlite:yum|sqlite:zypper|sqlite:apk) printf 'sqlite3' ;;
+        sqlite:pacman|sqlite:xbps-install|sqlite:brew) printf 'sqlite' ;;
+        python3-venv:apt-get)               printf 'python3-venv' ;;
+        python3-venv:*)                     printf 'python3' ;;
+        python3-pip:apt-get|python3-pip:dnf|python3-pip:yum|python3-pip:zypper) printf 'python3-pip' ;;
+        python3-pip:pacman)                 printf 'python-pip' ;;
+        python3-pip:apk)                    printf 'py3-pip' ;;
+        python3-pip:*)                      printf 'python3' ;;
+        python3-dev:apt-get)                printf 'python3-dev' ;;
+        python3-dev:dnf|python3-dev:yum|python3-dev:zypper) printf 'python3-devel' ;;
+        python3-dev:apk)                    printf 'python3-dev' ;;
+        python3-dev:pacman)                 printf 'python' ;;
+        build:apt-get)                      printf 'build-essential' ;;
+        build:pacman)                       printf 'base-devel' ;;
+        build:apk)                          printf 'build-base' ;;
+        build:dnf|build:yum)                printf 'gcc make' ;;
+        build:zypper)                       printf 'gcc make' ;;
+        openssl-dev:apt-get)                printf 'libssl-dev' ;;
+        openssl-dev:dnf|openssl-dev:yum)    printf 'openssl-devel' ;;
+        openssl-dev:zypper)                 printf 'libopenssl-devel' ;;
+        openssl-dev:apk)                    printf 'openssl-dev' ;;
+        openssl-dev:pacman)                 printf 'openssl' ;;
+        libffi-dev:apt-get|libffi-dev:apk)  printf 'libffi-dev' ;;
+        libffi-dev:dnf|libffi-dev:yum|libffi-dev:zypper) printf 'libffi-devel' ;;
+        libffi-dev:pacman)                  printf 'libffi' ;;
+        pkg-config:apt-get|pkg-config:zypper) printf 'pkg-config' ;;
+        pkg-config:dnf|pkg-config:yum)      printf 'pkgconf-pkg-config' ;;
+        pkg-config:pacman|pkg-config:apk)   printf 'pkgconf' ;;
+        nodejs:pacman|nodejs:apk|nodejs:dnf|nodejs:yum|nodejs:zypper) printf 'nodejs' ;;
+        nodejs:apt-get)                     printf 'nodejs' ;;
+        netcat:apt-get)                     printf 'netcat-openbsd' ;;
+        netcat:dnf|netcat:yum)              printf 'nmap-ncat' ;;
+        netcat:pacman)                      printf 'openbsd-netcat' ;;
+        netcat:apk)                         printf 'netcat-openbsd' ;;
+        openssh-client:dnf|openssh-client:yum) printf 'openssh-clients' ;;
+        openssh-client:pacman|openssh-client:apk) printf 'openssh' ;;
+        iproute2:dnf|iproute2:yum)          printf 'iproute' ;;
+        *)                                  printf '%s' "$_mp_logical" ;;
     esac
 }
 
 pkg_install() {
     [ "$#" -gt 0 ] || return 0
-    if [ "$PRIV_MODE" = "user" ] && [ "$PKG_MGR" != "brew" ]; then
-        die "Missing packages ($*) require root/sudo/doas to install."
+    if [ "$FORCE_ROOTLESS" -eq 1 ] && [ "$PKG_MGR" != "brew" ] && [ "$PKG_MGR" != "nix-env" ]; then
+        return 1
+    fi
+    if [ "$UID_NUM" -ne 0 ] && [ -z "$PKG_PRIV_CMD" ] && [ "$PKG_MGR" != "brew" ] && [ "$PKG_MGR" != "nix-env" ]; then
+        return 1
     fi
     info "Installing missing packages ($PKG_MGR): $*"
     case "$PKG_MGR" in
         apt-get)
             if [ "$APT_UPDATED" -eq 0 ]; then
-                run_priv env DEBIAN_FRONTEND=noninteractive apt-get update -qq
+                run_pkg_priv env DEBIAN_FRONTEND=noninteractive apt-get update -qq
                 APT_UPDATED=1
             fi
-            run_priv env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$@" ;;
-        dnf)          run_priv dnf install -y -q "$@" ;;
-        yum)          run_priv yum install -y -q "$@" ;;
-        pacman)       run_priv pacman -Sy --noconfirm --needed "$@" ;;
-        zypper)       run_priv zypper --non-interactive install -y "$@" ;;
-        apk)          run_priv apk add --no-cache "$@" ;;
-        xbps-install) run_priv xbps-install -Sy "$@" ;;
+            run_pkg_priv env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$@" ;;
+        dnf)          run_pkg_priv dnf install -y -q "$@" ;;
+        yum)          run_pkg_priv yum install -y -q "$@" ;;
+        pacman)       run_pkg_priv pacman -Sy --noconfirm --needed "$@" ;;
+        zypper)       run_pkg_priv zypper --non-interactive install -y "$@" ;;
+        apk)          run_pkg_priv apk add --no-cache "$@" ;;
+        xbps-install) run_pkg_priv xbps-install -Sy "$@" ;;
+        emerge)       run_pkg_priv emerge --quiet "$@" ;;
+        nix-env)
+            for _nx in "$@"; do
+                run_cmd nix-env -iA "nixpkgs.${_nx}"
+            done ;;
         brew)         run_cmd brew install "$@" ;;
-        *)            die "No supported package manager found to install: $*" ;;
+        *)            return 1 ;;
     esac
 }
 
-# Check each "cmd" or "cmd:logical_pkg"; install only what is missing and re-verify
-ensure_deps() {
-    spec_list="$1"
-    [ -n "$spec_list" ] || return 0
-    missing_pkgs=""
-    missing_cmds=""
+# Optional project-specific rootless installer hook (override in customized install.sh)
+install_portable_dep() {
+    # Return 0 if handled (e.g. static binary downloaded + SHA-256 verified into $BIN_DIR), 1 otherwise.
+    return 1
+}
 
-    for spec in $spec_list; do
-        cmd_name="${spec%%:*}"
-        logical_pkg="${spec#*:}"
-        [ "$logical_pkg" != "$spec" ] || logical_pkg="$cmd_name"
-        if ! command -v "$cmd_name" >/dev/null 2>&1; then
-            mapped=$(map_pkg "$logical_pkg")
-            missing_cmds="${missing_cmds} ${cmd_name}"
-            for p in $mapped; do
-                case " $missing_pkgs " in
-                    *" $p "*) ;;
-                    *) missing_pkgs="${missing_pkgs} $p" ;;
+try_rootless_install() {
+    _tri_pkgs="$*"
+    [ -n "$_tri_pkgs" ] || return 0
+    _tri_left=""
+    for _tri_p in $_tri_pkgs; do
+        if install_portable_dep "$_tri_p"; then
+            continue
+        elif [ "$USER_PKG_MGR" = "brew" ]; then
+            _tri_bp=$(map_pkg "$_tri_p" "brew")
+            run_cmd brew install "$_tri_bp" || _tri_left="${_tri_left} ${_tri_p}"
+        elif [ "$USER_PKG_MGR" = "nix-env" ]; then
+            run_cmd nix-env -iA "nixpkgs.${_tri_p}" || _tri_left="${_tri_left} ${_tri_p}"
+        else
+            _tri_left="${_tri_left} ${_tri_p}"
+        fi
+    done
+    [ -z "$_tri_left" ]
+}
+
+# Check requirement spec: "cmd", "cmd:pkg", "cmd>=ver[:pkg]", or "probe:<name>[:pkg]"
+is_req_met() {
+    _irm_spec="$1"
+    case "$_irm_spec" in
+        probe:*)
+            _irm_rest="${_irm_spec#probe:}"
+            _irm_probe="${_irm_rest%%:*}"
+            case "$_irm_probe" in
+                py-venv)      command -v python3 >/dev/null 2>&1 && python3 -m venv --help >/dev/null 2>&1 ;;
+                py-pip)       command -v python3 >/dev/null 2>&1 && python3 -m pip --version >/dev/null 2>&1 ;;
+                pkg-config)   command -v pkg-config >/dev/null 2>&1 ;;
+                systemd-user) command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1 ;;
+                *)            return 1 ;;
+            esac
+            return $?
+            ;;
+        *\>=*)
+            _irm_left="${_irm_spec%%>=*}"
+            _irm_right="${_irm_spec#*>=}"
+            _irm_ver="${_irm_right%%:*}"
+            command -v "$_irm_left" >/dev/null 2>&1 || return 1
+            _irm_actual=$(extract_cmd_version "$_irm_left")
+            [ -n "$_irm_actual" ] && version_ge "$_irm_actual" "$_irm_ver"
+            return $?
+            ;;
+        *)
+            _irm_cmd="${_irm_spec%%:*}"
+            command -v "$_irm_cmd" >/dev/null 2>&1
+            return $?
+            ;;
+    esac
+}
+
+req_logical_pkg() {
+    _rlp_spec="$1"
+    case "$_rlp_spec" in
+        probe:*)
+            _rlp_rest="${_rlp_spec#probe:}"
+            case "$_rlp_rest" in
+                *:*) printf '%s' "${_rlp_rest#*:}" ;;
+                py-venv) printf 'python3-venv' ;;
+                py-pip)  printf 'python3-pip' ;;
+                *)       printf '%s' "$_rlp_rest" ;;
+            esac
+            ;;
+        *\>=*)
+            _rlp_right="${_rlp_spec#*>=}"
+            case "$_rlp_right" in
+                *:*) printf '%s' "${_rlp_right#*:}" ;;
+                *)   printf '%s' "${_rlp_spec%%>=*}" ;;
+            esac
+            ;;
+        *:*)
+            printf '%s' "${_rlp_spec#*:}" ;;
+        *)
+            printf '%s' "$_rlp_spec" ;;
+    esac
+}
+
+ensure_deps() {
+    _ed_specs="$1"
+    [ -n "$_ed_specs" ] || return 0
+    _ed_missing_specs=""
+    _ed_missing_logical=""
+    _ed_missing_mapped=""
+
+    for _ed_s in $_ed_specs; do
+        if ! is_req_met "$_ed_s"; then
+            _ed_log=$(req_logical_pkg "$_ed_s")
+            _ed_map=$(map_pkg "$_ed_log")
+            _ed_missing_specs="${_ed_missing_specs} ${_ed_s}"
+            case " $_ed_missing_logical " in
+                *" $_ed_log "*) ;;
+                *) _ed_missing_logical="${_ed_missing_logical} $_ed_log" ;;
+            esac
+            for _ed_p in $_ed_map; do
+                case " $_ed_missing_mapped " in
+                    *" $_ed_p "*) ;;
+                    *) _ed_missing_mapped="${_ed_missing_mapped} $_ed_p" ;;
                 esac
             done
         fi
     done
 
-    [ -n "$missing_pkgs" ] || return 0
-    info "Missing dependencies:${missing_cmds}"
-    # shellcheck disable=SC2086
-    pkg_install $missing_pkgs
+    [ -n "$_ed_missing_specs" ] || return 0
+    info "Missing requirements:${_ed_missing_specs}"
+
+    if [ "$FORCE_ROOTLESS" -eq 0 ] && { [ "$UID_NUM" -eq 0 ] || [ -n "$PKG_PRIV_CMD" ] || [ "$PKG_MGR" = "brew" ] || [ "$PKG_MGR" = "nix-env" ]; }; then
+        # shellcheck disable=SC2086
+        if ! pkg_install $_ed_missing_mapped; then
+            warn "System package install unavailable or failed; trying user-level fallback..."
+            # shellcheck disable=SC2086
+            try_rootless_install $_ed_missing_logical || true
+        fi
+    else
+        # shellcheck disable=SC2086
+        if ! try_rootless_install $_ed_missing_logical; then
+            err "Missing requirements cannot be installed automatically in rootless/unprivileged mode."
+            err "Install these packages first (or re-run without --rootless where sudo/doas is available):"
+            err "  Debian/Ubuntu : sudo apt-get update && sudo apt-get install -y$(for _x in $_ed_missing_logical; do printf ' %s' "$(map_pkg "$_x" apt-get)"; done)"
+            err "  Fedora/RHEL   : sudo dnf install -y$(for _x in $_ed_missing_logical; do printf ' %s' "$(map_pkg "$_x" dnf)"; done)"
+            err "  Arch          : sudo pacman -Sy --needed$(for _x in $_ed_missing_logical; do printf ' %s' "$(map_pkg "$_x" pacman)"; done)"
+            err "  Alpine        : sudo apk add$(for _x in $_ed_missing_logical; do printf ' %s' "$(map_pkg "$_x" apk)"; done)"
+            exit 1
+        fi
+    fi
 
     if [ "$DRY_RUN" -eq 0 ]; then
-        for cmd_name in $missing_cmds; do
-            command -v "$cmd_name" >/dev/null 2>&1 || die "Dependency still missing after install: $cmd_name"
+        for _ed_s in $_ed_missing_specs; do
+            is_req_met "$_ed_s" || die "Requirement still unsatisfied after install: $_ed_s"
         done
     fi
 }
 
-# --- Safe Download + SHA-256 Check ---
+# --- Preflight Checks (before modifying target dirs) ---
+check_writable_target() {
+    _cwt_dir="$1"
+    [ "$DRY_RUN" -eq 1 ] && return 0
+    [ -n "$PRIV_CMD" ] && return 0
+    _cwt_probe="$_cwt_dir"
+    while [ ! -e "$_cwt_probe" ] && [ "$_cwt_probe" != "/" ]; do
+        _cwt_probe=$(dirname "$_cwt_probe")
+    done
+    [ -w "$_cwt_probe" ] || die "Target path not writable without root: $_cwt_dir (try --user or --prefix ~/.local)"
+}
+
+preflight_checks() {
+    if [ -n "$SUPPORTED_ARCHES" ]; then
+        _pf_ok=0
+        for _pf_a in $SUPPORTED_ARCHES; do
+            [ "$ARCH" = "$_pf_a" ] && _pf_ok=1
+        done
+        [ "$_pf_ok" -eq 1 ] || die "Unsupported architecture: $ARCH (supported: $SUPPORTED_ARCHES)"
+    fi
+
+    if [ "$MIN_DISK_MB" -gt 0 ] && command -v df >/dev/null 2>&1; then
+        _pf_probe="$PREFIX"
+        while [ ! -e "$_pf_probe" ] && [ "$_pf_probe" != "/" ]; do
+            _pf_probe=$(dirname "$_pf_probe")
+        done
+        _pf_avail_kb=$(df -Pk "$_pf_probe" 2>/dev/null | awk 'NR==2 {print $4}')
+        if [ -n "$_pf_avail_kb" ]; then
+            _pf_need_kb=$((MIN_DISK_MB * 1024))
+            [ "$_pf_avail_kb" -ge "$_pf_need_kb" ] || die "Insufficient disk space at $_pf_probe (need ${MIN_DISK_MB}MB)"
+        fi
+    fi
+
+    check_writable_target "$BIN_DIR"
+    check_writable_target "$DATA_DIR"
+    check_writable_target "$CONF_DIR"
+}
+
+# --- Safe Download, SHA-256, Install Helpers, PATH ---
 fetch_file() {
-    url="$1"; dest="$2"
+    _ff_url="$1"; _ff_dest="$2"
     if command -v curl >/dev/null 2>&1; then
-        run_cmd curl -fsSL "$url" -o "$dest"
+        run_cmd curl -fsSL "$_ff_url" -o "$_ff_dest"
     elif command -v wget >/dev/null 2>&1; then
-        run_cmd wget -qO "$dest" "$url"
+        run_cmd wget -qO "$_ff_dest" "$_ff_url"
     else
-        die "Need curl or wget to download $url"
+        die "Need curl or wget to download $_ff_url"
     fi
 }
 
 verify_sha256() {
-    file="$1"; expected="$2"
+    _vs_file="$1"; _vs_expected="$2"
     [ "$DRY_RUN" -eq 1 ] && return 0
     if command -v sha256sum >/dev/null 2>&1; then
-        actual=$(sha256sum "$file" | awk '{print $1}')
+        _vs_actual=$(sha256sum "$_vs_file" | awk '{print $1}')
     elif command -v shasum >/dev/null 2>&1; then
-        actual=$(shasum -a 256 "$file" | awk '{print $1}')
+        _vs_actual=$(shasum -a 256 "$_vs_file" | awk '{print $1}')
     elif command -v openssl >/dev/null 2>&1; then
-        actual=$(openssl dgst -sha256 "$file" | awk '{print $NF}')
+        _vs_actual=$(openssl dgst -sha256 "$_vs_file" | awk '{print $NF}')
     else
-        die "No sha256 tool found to verify $file"
+        die "No sha256 tool found to verify $_vs_file"
     fi
-    [ "$actual" = "$expected" ] || die "SHA-256 mismatch for $file (got $actual, expected $expected)"
+    [ "$_vs_actual" = "$_vs_expected" ] || die "SHA-256 mismatch for $_vs_file (got $_vs_actual, expected $_vs_expected)"
+}
+
+install_bin() {
+    _ib_src="$1"; _ib_name="$2"
+    run_priv mkdir -p "$BIN_DIR"
+    if command -v install >/dev/null 2>&1; then
+        run_priv install -m 0755 "$_ib_src" "${BIN_DIR}/${_ib_name}"
+    else
+        run_priv cp "$_ib_src" "${BIN_DIR}/${_ib_name}"
+        run_priv chmod 0755 "${BIN_DIR}/${_ib_name}"
+    fi
+}
+
+create_venv() {
+    _cv_dir="$1"
+    if command -v uv >/dev/null 2>&1; then
+        run_cmd uv venv "$_cv_dir"
+    else
+        run_cmd python3 -m venv "$_cv_dir"
+    fi
+}
+
+ORIG_PATH="${PATH:-}"
+
+ensure_path_hint() {
+    case ":${ORIG_PATH}:" in
+        *":${BIN_DIR}:"*) return 0 ;;
+    esac
+    warn "${BIN_DIR} is not in PATH."
+    if [ "$MODIFY_PATH" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
+        _eph_line="export PATH=\"${BIN_DIR}:\$PATH\""
+        for _eph_rc in "$HOME/.profile" "$HOME/.bashrc" "$HOME/.zshrc"; do
+            if [ -f "$_eph_rc" ] || [ "$_eph_rc" = "$HOME/.profile" ]; then
+                if ! grep -Fq "$BIN_DIR" "$_eph_rc" 2>/dev/null; then
+                    printf '\n# Added by %s installer\n%s\n' "$APP_NAME" "$_eph_line" >> "$_eph_rc"
+                    info "Added ${BIN_DIR} to ${_eph_rc}"
+                fi
+            fi
+        done
+    else
+        info "Add it to your shell profile: export PATH=\"${BIN_DIR}:\$PATH\" (or re-run with --modify-path)"
+    fi
 }
 
 # --- Install / Uninstall Hooks (Customize per project) ---
 do_install() {
     TMP_DIR=$(mktemp -d 2>/dev/null || mktemp -d -t "${APP_NAME}.XXXXXX")
-    run_priv mkdir -p "$BIN_DIR" "$CONF_DIR"
+    run_priv mkdir -p "$BIN_DIR" "$DATA_DIR" "$CONF_DIR" "$STATE_DIR"
     info "Install steps go here (target: ${BIN_DIR}/${APP_NAME})."
 }
 
@@ -315,8 +618,8 @@ do_uninstall() {
 main() {
     detect_env
     detect_privileges
-    info "Detected: distro=${DISTRO_ID} arch=${ARCH} pkg=${PKG_MGR} init=${INIT_SYS} env=${ENV_KIND} priv=${PRIV_MODE} shell=${SHELL:-sh}"
-    info "Paths: prefix=${PREFIX} bin=${BIN_DIR} conf=${CONF_DIR}"
+    info "Detected: distro=${DISTRO_ID} arch=${ARCH} pkg=${PKG_MGR} user_pkg=${USER_PKG_MGR} init=${INIT_SYS} env=${ENV_KIND} priv=${PRIV_MODE}"
+    info "Paths: bin=${BIN_DIR} data=${DATA_DIR} conf=${CONF_DIR}"
 
     if [ "$UNINSTALL" -eq 1 ]; then
         confirm_prompt "Remove ${APP_NAME} from ${PREFIX}?" || exit 0
@@ -325,9 +628,11 @@ main() {
     fi
 
     confirm_prompt "Install ${APP_NAME} v${APP_VERSION} to ${PREFIX}?" || exit 0
+    preflight_checks
     ensure_deps "$REQUIRED_CMDS"
     do_install
-    info "Done. Ensure ${BIN_DIR} is in PATH."
+    ensure_path_hint
+    info "Done."
 }
 
 main

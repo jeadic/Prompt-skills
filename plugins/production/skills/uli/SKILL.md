@@ -3,31 +3,27 @@ name: uli
 description: >-
   Use when creating or refactoring a Universal Linux Installer (`install.sh`)
   compatible across Linux distributions, shells/consoles (TTY, curl|sh, CI),
-  init systems (systemd/openrc), and user privilege levels (root, sudo, doas,
-  or unprivileged ~/.local).
+  init systems (systemd/openrc), and privilege levels (root, sudo, doas, or
+  strictly rootless ~/.local).
 ---
 
 # ULI — Universal Linux Installer
 
-Generate a rock-solid, strict POSIX `#!/bin/sh` `install.sh` tailored to the target project.
+Generate a strict POSIX `#!/bin/sh` `install.sh` that validates all prerequisites before writing, works in rootless and privileged environments, and ships executable by default.
 
 ## Workflow
 
-1. **Inspect project first, interview missing gaps (short)**:
-   Check repo manifests (`README.md`, `Dockerfile`, `Makefile`, `systemd/`, `pyproject.toml`, `package.json`, `Cargo.toml`, `go.mod`) before asking. Ask only undecided items:
-   - Requires `root` (`REQUIRE_ROOT=1`, e.g. system service/ports) or adaptable with `~/.local` user fallback (`REQUIRE_ROOT=0`)?
-   - System package dependencies, install source (local repo vs release archive + SHA-256), and service management (`systemd`/`openrc`/none)?
-2. **Start from [install.template.sh](./resources/install.template.sh)**:
-   Customize project metadata (`APP_NAME`, `APP_VERSION`, `REQUIRE_ROOT`), dependency mapping, install/uninstall steps, and service unit logic.
-3. **Strict Portability & Safety Rules**:
-   - **Pure POSIX `sh` only**: `#!/bin/sh` + `set -eu`. Never use bashisms (`[[ ... ]]`, arrays, `local`, `source`, `<<<`, `echo -e`, `set -o pipefail`).
-   - **Console/TTY safe**: Detect interactive TTY vs `curl | sh` pipe vs `CI`; disable ANSI colors on non-TTY or `NO_COLOR`. Prompt only when interactive and `--yes` is not set.
-   - **Privilege adaptive**: Detect `root` (`id -u = 0`), `sudo`, `doas`, or unprivileged user (`--user` / `~/.local`). Abort clearly if `REQUIRE_ROOT=1` and no escalation tool exists.
-   - **Distro & init agnostic**: Detect `/etc/os-release`, arch (`amd64`/`arm64`), package manager (`apt-get`, `dnf`, `yum`, `pacman`, `zypper`, `apk`, `xbps-install`, `brew`), and init (`systemd`, `openrc`, `runit`, `none`).
-   - **Detect & install missing deps**: Populate `REQUIRED_CMDS` (`cmd` or `cmd:logical_pkg`) and call `ensure_deps` so it checks `command -v` first, maps distro package names via `map_pkg`, installs only missing packages, and re-verifies after install.
-   - **Standard CLI & safety**: Support `--prefix`, `--user`, `--yes/-y`, `--dry-run`, `--uninstall`, `--help`; clean temp dirs via `trap`; verify SHA-256 checksums for remote downloads; never hardcode secrets.
-   - **Line endings**: Ensure `install.sh` uses **LF (`\n`)**, never CRLF (`\r\n`), especially when authored on Windows.
-4. **Mandatory Verification**:
-   - Run `sh -n install.sh` (and `shellcheck -s sh install.sh` if installed).
-   - Verify LF line endings (`python -c "assert b'\\r\\n' not in open('install.sh','rb').read()"`).
-   - Run smoke checks: `sh install.sh --help` and `sh install.sh --dry-run --yes`.
+1. **Inspect project manifests first**:
+   Read `README.md`, `Dockerfile`, `Makefile`, `systemd/`, `pyproject.toml`, `package.json`, `Cargo.toml`, and `go.mod`. Extract EVERY requirement before writing:
+   - System binaries, minimum versions (`cmd>=ver`), C headers/build tools, and **capability probes** (e.g., `probe:py-venv`, `probe:py-pip`, `probe:pkg-config`, `probe:systemd-user` — never rely on `command -v python3` alone when venv/pip is needed).
+   - `REQUIRE_ROOT=1` (system ports/service) vs `REQUIRE_ROOT=0` (rootless XDG `~/.local` fallback), `SUPPORTED_ARCHES`, `MIN_DISK_MB`, and portable rootless dependencies (`install_portable_dep` + `verify_sha256`).
+   Ask the user only for undecided items.
+2. **Customize from [install.template.sh](./resources/install.template.sh)**:
+   Consult [pkg-matrix.md](./references/pkg-matrix.md) to populate `REQUIRED_CMDS` and `map_pkg`:
+   - **Pure POSIX `sh` (`#!/bin/sh` + `set -eu`)**: zero bashisms (`[[`, arrays, `local`, `source`, `<<<`, `echo -e`, `pipefail`) and zero non-POSIX flags (`grep -a`). Guard `read` under `set -eu` (`|| var=""`).
+   - **Universal & rootless**: support `--user` (XDG paths, `sudo`/`doas` allowed for system deps if present) and `--rootless` (zero escalation; use `brew`/`nix-env`/`install_portable_dep`, venv isolation for PEP 668 via `create_venv`, `systemd-user` fallback, and `ensure_path_hint`).
+   - **Preflight before install**: run `preflight_checks` + `ensure_deps` before `do_install`; re-verify every requirement after `pkg_install` so nothing is left uninstalled.
+   - **Default executable permissions & LF**: apply `chmod 0755 install.sh` (and `git update-index --chmod=+x install.sh` in git repos), use `install_bin` (`0755`) for installed binaries/wrappers, and enforce **LF (`\n`)** line endings.
+3. **Verify with `uli-verifier`**:
+   - Read [uli-verifier-soul.md](./references/uli-verifier-soul.md), define `uli-verifier` (`EnableWriteTools: false`), and invoke it in background on `<install.sh>` + repo root (fallback: run checks directly if subagents are unavailable).
+   - Required passing checks: `[ -x install.sh ]`, LF-only check, `sh -n install.sh`, `shellcheck -s sh install.sh` (if installed), and smoke runs `--help`, `--version`, `--dry-run --yes`, `--dry-run --yes --rootless`.
