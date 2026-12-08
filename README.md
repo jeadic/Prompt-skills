@@ -54,6 +54,7 @@ Prompt-skills/
             ├── caveman/
             ├── find-skills/
             ├── grill-me/
+            ├── memory/
             ├── prefold/
             ├── skill-creator/
             └── tan/
@@ -65,6 +66,7 @@ Prompt-skills/
 - **caveman**: Respuestas ultracondensadas para ahorrar tokens de salida sin perder precisión técnica.
 - **find-skills**: Búsqueda, auditoría e instalación de skills en registries, Forgejo y Marketplace.
 - **grill-me**: Entrevista técnica paso a paso para cerrar decisiones de diseño antes de escribir código.
+- **memory**: Memoria persistente por proyecto en `.agents/memory.md` (consolida decisiones/comandos con control anti-secretos, presupuesto y preferencia Git al crear).
 - **prefold**: Prepara y ancla la carpeta de un nuevo proyecto mediante entrevista `/grill-me` (ruta, nombre y skill posterior como `repo-flow`).
 - **skill-creator**: Diseño, redacción y auditoría de nuevas skills (`SKILL.md`).
 - **tan**: *Take a Note* — anota cambios propuestos para más adelante sin tocar código al momento.
