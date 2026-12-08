@@ -4,32 +4,27 @@ description: >-
   Use when auditing source code, credential storage, database security,
   cryptography, or app configuration for vulnerabilities (plaintext secrets,
   weak hashing/encryption, SQL/NoSQL injection, broken auth, insecure DB/TLS/Docker
-  defaults).
+  defaults). Runs specialized AppSec/Crypto and DB/Infra subagents in parallel.
 ---
 
 # Code Security Audit
 
-Audit codebase, credential encryption, database security, and runtime configs; report findings with proposed patches and wait for confirmation before applying changes.
+Audit codebase, credential cryptography, database security, and runtime configs using specialized read-only subagents running in parallel in the background.
 
-## Workflow
+## Parallel Subagent Workflow
 
-1. **Run deterministic pre-scan**:
-   Run [scan_code_security.py](./scripts/scan_code_security.py):
-   ```bash
-   python "<skill-dir>/scripts/scan_code_security.py" <target_path>
-   ```
-   Use `--staged` or `--diff` for pending git changes.
-2. **Audit credential storage & cryptography**:
-   - Passwords MUST use salted memory-hard/slow KDFs (`Argon2id`, `bcrypt`, `scrypt`, `PBKDF2`). Flag plaintext, MD5, SHA-1, or unsalted SHA-256.
-   - Stored tokens, API secrets, or sensitive DB fields at rest MUST use authenticated encryption (`AES-256-GCM`, `ChaCha20-Poly1305`, `Fernet`) with master keys loaded from env/KMS — never hardcoded, ECB mode, or static IVs.
-   - Verify `.env` files are gitignored and secrets are never logged or returned in API responses.
-3. **Audit database & infrastructure security**:
-   Load [checklist.md](./references/checklist.md) when SQL, NoSQL, migrations, `.env`, or `docker-compose` files exist:
-   - Parameterized queries / safe ORM bindings only (no string interpolation in SQL or unvalidated operator dicts in Mongo/NoSQL).
-   - Least-privilege DB credentials, TLS (`sslmode=require`/`verify-full`), no public `0.0.0.0` DB ports in Docker, SQLite file permissions protected, Redis auth enabled.
-4. **Audit general AppSec**:
-   - Command injection (`shell=True`), unsafe deserialization (`pickle.loads`, `yaml.load`), path traversal, SSRF, `verify=False`, CORS `*` + credentials, cookie flags (`HttpOnly`, `Secure`, `SameSite`), missing auth/RBAC checks.
-5. **Report & Verify**:
+1. **Prepare specialized auditors** (read their soul files first):
+   - `appsec-crypto-auditor`: [appsec-crypto-soul.md](./references/appsec-crypto-soul.md) + sections 1 & 3 of [checklist.md](./references/checklist.md).
+   - `db-infra-auditor`: [db-infra-soul.md](./references/db-infra-soul.md) + section 2 of [checklist.md](./references/checklist.md).
+   Define both with `define_subagent` (`EnableWriteTools: false`, `EnableMCPTools: false`, `EnableSubagentTools: false`).
+2. **Launch in parallel (background)**:
+   - Call `invoke_subagent` for both `appsec-crypto-auditor` and `db-infra-auditor` in the **same turn**, passing `<target_path>` (or `--staged`/`--diff` scope) and the exact path to `<skill-dir>/scripts/scan_code_security.py` and `<skill-dir>/references/checklist.md`.
+   - Skip `db-infra-auditor` only when the target clearly contains no SQL/NoSQL, ORM, migrations, `.env`, Redis/SQLite, or Docker/Compose files.
+   - Stop calling tools and wait for both subagent notifications (do not poll).
+   - *Fallback (if subagent tools are unavailable)*: run `python "<skill-dir>/scripts/scan_code_security.py" <target_path>` directly and check both scopes against [checklist.md](./references/checklist.md).
+3. **Consolidate & Report**:
+   - Merge findings, deduplicate overlapping `file:line` hits (keep highest severity), and sort `CRITICAL` -> `HIGH` -> `MEDIUM` -> `LOW`.
    - **Never print full secrets** — mask values (`ab****yz`).
-   - Group by severity (`CRITICAL` -> `HIGH` -> `MEDIUM` -> `LOW`) with `file:line`, impact, and concrete fix snippet.
-   - Ask user confirmation before applying fixes; after fixes, re-run `scan_code_security.py` and existing tests to confirm zero remaining `CRITICAL`/`HIGH` hits.
+   - Wait for explicit user confirmation before applying any patch (respect `strict-code` if active).
+4. **Verify after fixes**:
+   - Re-run `python "<skill-dir>/scripts/scan_code_security.py" <target_path>` and existing project tests; confirm zero unresolved `CRITICAL`/`HIGH` findings.

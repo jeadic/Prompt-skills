@@ -35,7 +35,8 @@ Prompt-skills/
     │   ├── plugin.json
     │   └── skills/
     │       ├── code-security-audit/
-    │       └── comment-security-audit/
+    │       ├── comment-security-audit/
+    │       └── security-audit/
     ├── strict-code/
     │   ├── plugin.json
     │   ├── hooks.json
@@ -86,8 +87,9 @@ Prompt-skills/
 - **uli**: Universal Linux Installer — genera `install.sh` POSIX portátil (cualquier distro, consola/TTY, init y `root`/`sudo`/`doas`/usuario).
 
 ### `security`
-- **code-security-audit**: Auditoría de seguridad en código, cifrado de credenciales, bases de datos (SQL/NoSQL) y configuración.
-- **comment-security-audit**: Escanea comentarios y diffs en busca de contraseñas, tokens, URLs internas/credenciales y notas de riesgo.
+- **code-security-audit**: Auditoría paralela en 2º plano (subagentes AppSec/Crypto y DB/Infra) de código, cifrado de credenciales, bases de datos y configuración.
+- **comment-security-audit**: Auditoría en 2º plano de comentarios, docstrings y diffs en busca de contraseñas, tokens, URLs internas/credenciales y notas de riesgo.
+- **security-audit**: Orquestador paralelo que lanza simultáneamente los 3 subagentes especializados (`appsec-crypto`, `db-infra`, `comment-sec`) y consolida un único reporte deduplicado.
 
 ### `strict-code`
 - **strict-code**: Bloqueo estricto sin dilución para impedir crear/editar código hasta recibir `unlock-code` (con `hooks.json` `PreInvocation` + `PreToolUse` y panel lateral Sidecar en Antigravity).
