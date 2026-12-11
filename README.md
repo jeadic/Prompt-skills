@@ -53,6 +53,7 @@ Prompt-skills/
         ├── plugin.json
         └── skills/
             ├── caveman/
+            ├── code-model-router/
             ├── find-skills/
             ├── grill-me/
             ├── memory/
@@ -66,6 +67,7 @@ Prompt-skills/
 
 ### `workflow`
 - **caveman**: Respuestas ultracondensadas para ahorrar tokens de salida sin perder precisión técnica.
+- **code-model-router**: Solo bajo invocación explícita — divide diseño/esqueleto (`T1`), código acotado (`T2`) y boilerplate/triaje (`T3`) entre modelos para ahorrar tokens.
 - **find-skills**: Búsqueda, auditoría e instalación de skills en registries, Forgejo y Marketplace.
 - **grill-me**: Entrevista técnica paso a paso para cerrar decisiones de diseño antes de escribir código.
 - **memory**: Memoria persistente por proyecto en `.agents/memory.md` (consolida decisiones/comandos con control anti-secretos, presupuesto y preferencia Git al crear).
