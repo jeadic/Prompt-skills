@@ -62,6 +62,7 @@ Prompt-skills/
             ├── memory/
             ├── memory-graf/
             ├── prefold/
+            ├── project-flow/
             ├── skill-creator/
             └── tan/
 ```
@@ -77,6 +78,7 @@ Prompt-skills/
 - **memory**: Memoria persistente por proyecto en `.agents/memory.md` (consolida decisiones/comandos con control anti-secretos, presupuesto y preferencia Git al crear).
 - **memory-graf**: Grafo estructural AST-only (`graphify-out/`) vía `graphifyy` (0 tokens LLM por defecto) para consultar símbolos, callers y dependencias antes de leer archivos; coordina de forma blanda con `memory`.
 - **prefold**: Prepara y ancla la carpeta de un nuevo proyecto mediante entrevista `/grill-me` (ruta, nombre y skill posterior como `repo-flow`).
+- **project-flow**: Orquestador explícito por fases (`init` -> `design` -> `context` -> `implement` -> `verify` -> `release`) que enlaza tus skills con perfiles (`full`/`feature`/`release`), saltos automáticos, compuertas humanas y estado persistente en `.agents/project-flow.json`.
 - **skill-creator**: Diseño, redacción y auditoría de nuevas skills (`SKILL.md`).
 - **tan**: *Take a Note* — anota cambios propuestos para más adelante sin tocar código al momento.
 
