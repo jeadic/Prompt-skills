@@ -8,7 +8,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$RepoUrl = "https://gitforge.nandlab.es/admini/Prompt-skills.git"
+$RepoUrl = "https://github.com/jeadic/Prompt-skills.git"
 
 $ScriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { "" }
 $InstallerPy = if ($ScriptDir) { Join-Path $ScriptDir "install.py" } else { "" }
