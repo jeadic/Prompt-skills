@@ -1,10 +1,12 @@
 ---
 name: security-audit
 description: >-
-  Use when running a full security audit across code, cryptography, databases,
-  infrastructure configs, and comments/diffs simultaneously. Orchestrates three
-  specialized read-only subagents in parallel in the background and consolidates
-  one deduplicated report.
+  Use when running a fast read-only security audit across code, cryptography,
+  databases, infrastructure configs, and comments/diffs simultaneously. Orchestrates
+  three specialized read-only subagents in parallel in the background and
+  consolidates one deduplicated report. For full web/auth hardening, browser key
+  leaks, Git history scans, dependency hygiene, and active protection tests, use
+  deep-security-audit instead.
 ---
 
 # Security Audit (Parallel Multi-Agent Orchestrator)

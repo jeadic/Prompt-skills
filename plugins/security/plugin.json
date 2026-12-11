@@ -1,4 +1,4 @@
 {
   "name": "prompt-skills-security",
-  "description": "Skills de auditoria y seguridad en codigo, comentarios y configuracion."
+  "description": "Skills de auditoria, endurecimiento y seguridad en codigo, web, dependencias, historial Git y configuracion."
 }

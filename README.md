@@ -37,6 +37,7 @@ Prompt-skills/
     │   └── skills/
     │       ├── code-security-audit/
     │       ├── comment-security-audit/
+    │       ├── deep-security-audit/
     │       └── security-audit/
     ├── strict-code/
     │   ├── plugin.json
@@ -101,6 +102,7 @@ Prompt-skills/
 ### `security`
 - **code-security-audit**: Auditoría paralela en 2º plano (subagentes AppSec/Crypto y DB/Infra) de código, cifrado de credenciales, bases de datos y configuración.
 - **comment-security-audit**: Auditoría en 2º plano de comentarios, docstrings y diffs en busca de contraseñas, tokens, URLs internas/credenciales y notas de riesgo.
+- **deep-security-audit**: Auditoría integral y endurecimiento (4 subagentes paralelos): auth/RBAC, claves fuera del navegador, HTTPS/HSTS/CORS/CSP/CSRF/cookies, validación servidor, uploads, debug off, deps vulnerables/sin usar, archivos expuestos, historial Git/Forgejo, pruebas negativas de protección e informe de hallazgos/arreglos.
 - **security-audit**: Orquestador paralelo que lanza simultáneamente los 3 subagentes especializados (`appsec-crypto`, `db-infra`, `comment-sec`) y consolida un único reporte deduplicado.
 
 ### `strict-code`
