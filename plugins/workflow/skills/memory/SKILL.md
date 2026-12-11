@@ -17,6 +17,7 @@ Maintain concise, consolidated per-project memory in `<project_root>/.agents/mem
    - Use the active workspace root (or `git rev-parse --show-toplevel`, else active project CWD). Refuse to write if no project directory is scoped.
 2. **Read existing memory first**:
    - Check `<project_root>/.agents/memory.md` before answering memory queries or writing updates.
+   - If `<project_root>/graphify-out/graph.json` exists (or `memory-graf` is active), query the structural graph for symbol/dependency lookups instead of scanning the repo or duplicating graph data inside `.agents/memory.md`.
    - Treat entries as historical context: if current code contradicts a memory note, **current code wins** and offer to update the stale note.
 3. **First-time Git preference** *(only when creating `.agents/memory.md` for the first time inside a Git repo)*:
    - Ask once how `.agents/memory.md` should be handled in Git:
