@@ -13,6 +13,7 @@ Prompt-skills/
     │   └── skills/
     │       ├── canvas-design/
     │       ├── frontend-design/
+    │       ├── modern-web-design-guidelines/
     │       └── web-design-guidelines/
     ├── growth/
     │   ├── plugin.json
@@ -76,6 +77,7 @@ Prompt-skills/
 ### `design`
 - **canvas-design**: Diseño de gráficos/pósters (SVG/PNG/PDF) y renderizado interactivo en HTML5 Canvas.
 - **frontend-design**: Diseño UI distintivo y producción frontend sin estética genérica.
+- **modern-web-design-guidelines**: Guías offline de APIs web modernas, CSS/HTML/DOM (`popover`, `<dialog>`, Anchor Positioning, View Transitions, CWV/INP) y compatibilidad Baseline (adaptada de `GoogleChrome/modern-web-guidance`).
 - **web-design-guidelines**: Checklist de auditoría UI/UX, accesibilidad WCAG, formularios y responsive.
 
 ### `growth`

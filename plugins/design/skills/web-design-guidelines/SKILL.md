@@ -3,7 +3,8 @@ name: web-design-guidelines
 description: >-
   Use when reviewing, auditing, or polishing existing web UI code for usability,
   accessibility (WCAG), responsive behavior, forms, typography, and interaction
-  edge cases.
+  edge cases. For Baseline browser APIs or legacy-to-modern web platform
+  refactoring, use modern-web-design-guidelines instead.
 ---
 
 # Web Design Guidelines
