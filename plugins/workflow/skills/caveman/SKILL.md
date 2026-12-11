@@ -4,6 +4,8 @@ description: >-
   Use when the user asks to save tokens, respond concisely, or activate caveman mode
   (e.g., "modo caveman", "ahorra tokens", "se breve", "caveman lite/full/ultra").
   Compresses assistant responses to bare technical essentials without losing accuracy.
+  For extreme bare-minimum zero-follow-up output ("cavedeep", "solo lo esencial",
+  "sin rodeos", "muy breve"), use cavedeep instead.
 ---
 
 # Caveman Mode
@@ -26,7 +28,12 @@ Reduce output tokens aggressively. Drop filler, keep exact technical truth.
 - **full** (default): Telegraphic bullets and fragments. Minimum words per point.
 - **ultra**: Pure keywords, arrow chains (`A -> B -> C`), and code/commands only.
 
+## Verification
+
+Before sending: confirm output matches the active level (`lite`/`full`/`ultra`) with zero filler and intact paths, commands, code, and warnings.
+
 ## Exit
 
-Return to normal prose when the user asks (`modo normal`, `stop caveman`) or when writing user-facing documentation/artifacts that require full prose.
+- Switch to [cavedeep](../cavedeep/SKILL.md) on `cavedeep` / `modo cavedeep`.
+- Return to normal prose when the user asks (`modo normal`, `stop caveman`) or when writing user-facing documentation/artifacts that require full prose.
 

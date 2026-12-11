@@ -52,6 +52,7 @@ Prompt-skills/
     └── workflow/
         ├── plugin.json
         └── skills/
+            ├── cavedeep/
             ├── caveman/
             ├── code-model-router/
             ├── find-skills/
@@ -66,7 +67,8 @@ Prompt-skills/
 ## Categorías y Skills
 
 ### `workflow`
-- **caveman**: Respuestas ultracondensadas para ahorrar tokens de salida sin perder precisión técnica.
+- **cavedeep**: Modo extremo de ahorro de tokens — solo lo esencial, sin rodeos, sin cierres ni sugerencias extra (`<= 5` líneas por defecto).
+- **caveman**: Respuestas ultracondensadas (`lite`/`full`/`ultra`) para ahorrar tokens de salida sin perder precisión técnica.
 - **code-model-router**: Solo bajo invocación explícita — divide diseño/esqueleto (`T1`), código acotado (`T2`) y boilerplate/triaje (`T3`) entre modelos para ahorrar tokens.
 - **find-skills**: Búsqueda, auditoría e instalación de skills en registries, Forgejo y Marketplace.
 - **grill-me**: Entrevista técnica paso a paso para cerrar decisiones de diseño antes de escribir código.
