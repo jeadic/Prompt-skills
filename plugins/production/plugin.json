@@ -1,4 +1,4 @@
 {
   "name": "prompt-skills-production",
-  "description": "Skills de despliegue, instaladores portables, operaciones y produccion (uli)."
+  "description": "Skills de despliegue, instaladores portables, laboratorio Docker remoto, operaciones y produccion (docker-test-lab, repo-flow, uli)."
 }

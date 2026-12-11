@@ -30,6 +30,7 @@ Prompt-skills/
     ├── production/
     │   ├── plugin.json
     │   └── skills/
+    │       ├── docker-test-lab/
     │       ├── repo-flow/
     │       └── uli/
     ├── security/
@@ -96,6 +97,7 @@ Prompt-skills/
 - **video-use**: Edición de vídeo por CLI con `ffmpeg` (cortes de silencio, audio, subtítulos, color).
 
 ### `production`
+- **docker-test-lab**: Pruebas de funcionamiento, instalación y permisos en contenedores remotos efímeros (o stacks temporales) vía `docker-remote` MCP con entrevista previa `grill-me` y limpieza garantizada (`docker_rm`/`compose_down`).
 - **repo-flow**: Gobernanza Git (`develop`/`stable`, tags `Vn.0.x`), `DEV_LOG.md`, `CHANGELOG.md`, OTA, `systemd` y `PENDIENTES.md`.
 - **uli**: Universal Linux Installer — genera `install.sh` POSIX portátil (cualquier distro, consola/TTY, init y `root`/`sudo`/`doas`/usuario).
 
