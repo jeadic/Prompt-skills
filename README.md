@@ -56,6 +56,7 @@ Prompt-skills/
         └── skills/
             ├── cavedeep/
             ├── caveman/
+            ├── chat-sync/
             ├── code-model-router/
             ├── find-skills/
             ├── grill-me/
@@ -72,6 +73,7 @@ Prompt-skills/
 ### `workflow`
 - **cavedeep**: Modo extremo de ahorro de tokens — solo lo esencial, sin rodeos, sin cierres ni sugerencias extra (`<= 5` líneas por defecto).
 - **caveman**: Respuestas ultracondensadas (`lite`/`full`/`ultra`) para ahorrar tokens de salida sin perder precisión técnica.
+- **chat-sync**: Sincronización manual (`0` tokens IA) de sesiones de chat Antigravity con Google Drive en la nube (`gdrive` CLI) y registro anti-sobrescritura en `.agents/chat-sync.json` (`export`, `list`, `read`, `import`/`restore`).
 - **code-model-router**: Solo bajo invocación explícita — divide diseño/esqueleto (`T1`), código acotado (`T2`) y boilerplate/triaje (`T3`) entre modelos para ahorrar tokens.
 - **find-skills**: Búsqueda, auditoría e instalación de skills en registries, Forgejo y Marketplace.
 - **grill-me**: Entrevista técnica paso a paso para cerrar decisiones de diseño antes de escribir código.
