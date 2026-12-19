@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "project": "Prompt-skills",
+  "sessions": {
+    "ca82d920-2f2a-4219-be75-49781142eee2": {
+      "last_sync_at": "2026-12-19T19:02:15Z",
+      "direction": "export",
+      "source_host": "JPE_W11_HP",
+      "source_os": "windows",
+      "target_host": "google-drive",
+      "workspace": "D:\\Otros ordenadores\\Mi Mac\\Proyects\\Prompt-skills",
+      "drive_folder_id": "1btdpmT09wpmCTw3Vo_qyyGVEOnRWqkQR",
+      "bundle_file_id": "15kFHJgAwXOoQzeqDoz15q55yigHjnJ99",
+      "transcript_file_id": "18kaMIT8fDB_13TKjm2uzEFfWtB6VskUb",
+      "bundle_sha256": "059f03b6551707baa1302d340c7c1b44dd549f40086f7c795affdfbf9d92628b",
+      "transcript_sha256": "4bb3297419c0eddd0b1a609536f167efd7a4b64fc0d1f085b94d3ec28783a6e8",
+      "redacted": true
+    }
+  },
+  "updated_at": "2026-12-19T19:02:31Z"
+}

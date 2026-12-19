@@ -22,7 +22,7 @@ Sync Antigravity chat sessions across machines via Google Drive cloud storage (`
 
 Run helper commands with `python3` (`py -3` on Windows if `python3` is a stub):
 
-1. Check `gdrive --version` (follow `gdrive` skill auth/`AGY_ACCOUNT` and `ask_custom_permission` rules for `gdrive.write`; see [drive-protocol.md](./references/drive-protocol.md)).
+1. Check `gdrive --version` (follow `gdrive` skill auth/`AGY_ACCOUNT`, optional `--quota-project` via `config --quota-project <id>` on shared `403 RATE_LIMIT_EXCEEDED`, and `ask_custom_permission` for `gdrive.write`; see [drive-protocol.md](./references/drive-protocol.md)).
 2. Check local sync state: `python3 "<skill-dir>/scripts/chat_sync_ctl.py" status --root "<project_root>" --id "<conversation_id>"`.
 3. On first `.agents/chat-sync.json` creation in a Git repo, ask once (`[1]` track in Git/Forgejo, `[2]` `.gitignore`, `[3]` `.git/info/exclude`) and run `chat_sync_ctl.py git-ignore --root "<project_root>" --mode <track|gitignore|exclude>`.
 

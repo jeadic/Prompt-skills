@@ -23,6 +23,8 @@ from pathlib import Path
 
 DRIVE_ROOT_FOLDER = "Antigravity-Chats"
 SYNC_STATE_REL = ".agents/chat-sync.json"
+LOCAL_CFG_PATH = Path.home() / ".gemini" / "config" / "chat-sync.json"
+_ACTIVE_QUOTA_PROJECT: str | None = None
 
 TEXT_SCAN_EXTS = {".jsonl", ".md", ".txt", ".pbtxt", ".json", ".log"}
 
@@ -174,11 +176,30 @@ def _find_gdrive_bin() -> str | None:
     return shutil.which("gdrive")
 
 
+def _resolve_quota_project(explicit: str | None) -> str | None:
+    if explicit and explicit.strip():
+        return explicit.strip()
+    env_val = os.environ.get("CHAT_SYNC_QUOTA_PROJECT", "").strip()
+    if env_val:
+        return env_val
+    if LOCAL_CFG_PATH.is_file():
+        try:
+            cfg = json.loads(LOCAL_CFG_PATH.read_text(encoding="utf-8-sig", errors="replace"))
+            val = str(cfg.get("quota_project_id") or "").strip()
+            if val:
+                return val
+        except Exception:
+            pass
+    return None
+
+
 def _run_gdrive(args: list[str], expect_json: bool = True) -> tuple[int, object, str]:
     exe = _find_gdrive_bin()
     if not exe:
         return 127, None, "gdrive CLI not found in PATH (ensure Google Drive plugin is installed and signed in)."
     cmd = [exe, *args]
+    if _ACTIVE_QUOTA_PROJECT and "--quota_project_id" not in cmd:
+        cmd.extend(["--quota_project_id", _ACTIVE_QUOTA_PROJECT])
     if expect_json and "--json" not in cmd:
         cmd.append("--json")
     proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
@@ -457,6 +478,26 @@ def _check_ide_indexed(conv_id: str) -> str:
     return "RELOAD_REQUIRED (execute Developer: Reload Window or restart Antigravity)"
 
 
+def cmd_config(quota_project: str | None, clear: bool) -> int:
+    if clear:
+        if LOCAL_CFG_PATH.is_file():
+            LOCAL_CFG_PATH.unlink()
+        print(f"CONFIG: cleared {LOCAL_CFG_PATH}")
+        return 0
+    if quota_project is not None:
+        qp = quota_project.strip()
+        if not qp:
+            print("ERROR: --quota-project cannot be empty (use --clear to remove).", file=sys.stderr)
+            return 1
+        _atomic_write(LOCAL_CFG_PATH, json.dumps({"quota_project_id": qp}, indent=2) + "\n")
+        print(f"CONFIG: saved quota_project_id in {LOCAL_CFG_PATH}")
+        return 0
+    resolved = _resolve_quota_project(None)
+    print(f"QUOTA_PROJECT: {resolved or 'NONE (using gdrive default)'}")
+    print(f"CONFIG_FILE: {LOCAL_CFG_PATH}")
+    return 0
+
+
 def cmd_status(root: Path, conv_id: str | None) -> int:
     ag_home = _ag_home()
     cid = _resolve_conv_id(conv_id)
@@ -464,6 +505,7 @@ def cmd_status(root: Path, conv_id: str | None) -> int:
     gdrive_bin = _find_gdrive_bin()
     print(f"AG_HOME: {ag_home}")
     print(f"GDRIVE_CLI: {'OK (' + gdrive_bin + ')' if gdrive_bin else 'MISSING'}")
+    print(f"QUOTA_PROJECT: {_ACTIVE_QUOTA_PROJECT or 'default'}")
     sync_path = root.resolve() / SYNC_STATE_REL
     print(f"SYNC_FILE: {sync_path} (exists={'yes' if sync_path.is_file() else 'no'}, git={git_mode})")
     if cid:
@@ -836,13 +878,20 @@ def cmd_restore(root: Path, conv_id: str | None, project: str | None, force: boo
 
 
 def main() -> int:
+    global _ACTIVE_QUOTA_PROJECT
     _configure_stdio()
     parser = argparse.ArgumentParser(description="Sync Antigravity chat sessions via Google Drive CLI.")
+    parser.add_argument("--quota-project", help="Optional GCP project ID for gdrive --quota_project_id.")
     sub = parser.add_subparsers(dest="cmd", required=True)
+
+    p_cfg = sub.add_parser("config")
+    p_cfg.add_argument("--quota-project", dest="cfg_quota_project")
+    p_cfg.add_argument("--clear", action="store_true")
 
     p_st = sub.add_parser("status")
     p_st.add_argument("--root", default=".")
     p_st.add_argument("--id")
+    p_st.add_argument("--quota-project", dest="sub_quota_project")
 
     p_gi = sub.add_parser("git-ignore")
     p_gi.add_argument("--root", default=".")
@@ -852,6 +901,7 @@ def main() -> int:
     p_exp.add_argument("--root", default=".")
     p_exp.add_argument("--id")
     p_exp.add_argument("--project")
+    p_exp.add_argument("--quota-project", dest="sub_quota_project")
     p_exp.add_argument("--redact", action="store_true")
     p_exp.add_argument("--allow-secrets", action="store_true")
     p_exp.add_argument("--force", action="store_true")
@@ -860,12 +910,14 @@ def main() -> int:
     p_ls = sub.add_parser("list")
     p_ls.add_argument("--root", default=".")
     p_ls.add_argument("--project")
+    p_ls.add_argument("--quota-project", dest="sub_quota_project")
     p_ls.add_argument("--json", action="store_true")
 
     p_rd = sub.add_parser("read")
     p_rd.add_argument("--root", default=".")
     p_rd.add_argument("--id", required=True)
     p_rd.add_argument("--project")
+    p_rd.add_argument("--quota-project", dest="sub_quota_project")
     p_rd.add_argument("--out")
 
     for name in ("restore", "import"):
@@ -873,9 +925,14 @@ def main() -> int:
         p_res.add_argument("--root", default=".")
         p_res.add_argument("--id", required=True)
         p_res.add_argument("--project")
+        p_res.add_argument("--quota-project", dest="sub_quota_project")
         p_res.add_argument("--force", action="store_true")
 
     args = parser.parse_args()
+    if args.cmd == "config":
+        return cmd_config(args.cfg_quota_project or args.quota_project, args.clear)
+
+    _ACTIVE_QUOTA_PROJECT = _resolve_quota_project(getattr(args, "sub_quota_project", None) or args.quota_project)
     root = Path(args.root)
     if args.cmd == "status":
         return cmd_status(root, args.id)

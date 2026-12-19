@@ -39,8 +39,10 @@ Committed to Git/Forgejo (when user chooses `track`) or ignored locally (`gitign
 }
 ```
 
-## 3. `gdrive` Auth & Sandbox Grants
+## 3. `gdrive` Auth, Quota Project & Sandbox Grants
 
 - Confirm `gdrive --version` works first (uses the user's connected `gdrive` plugin account; prefix `AGY_ACCOUNT=<account>` on macOS/Linux or `$env:AGY_ACCOUNT = "<account>"` in Windows PowerShell if multiple accounts exist).
+- If `gdrive` returns `403 RATE_LIMIT_EXCEEDED` on the plugin's shared GCP project, configure a personal GCP project ID once (stored outside Git in `~/.gemini/config/chat-sync.json`, or via `CHAT_SYNC_QUOTA_PROJECT` / `--quota-project`):
+  `python3 "<skill-dir>/scripts/chat_sync_ctl.py" config --quota-project "<gcp_project_id>"`
 - If a `mutate` call (`mkdir`, `upload`, `update`) returns a sandbox policy denial naming `gdrive.write(...)`, request `ask_custom_permission` with `gdrive.write({"id":"*"})` (fallback to the exact grant from the error) and retry once granted.
 
