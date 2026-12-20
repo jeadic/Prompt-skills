@@ -5,7 +5,7 @@ Ask at most 2–3 focused questions per turn, with numbered options and a `[Reco
 ## Branch 1 — Machine, Mode & Distro
 
 - **Execution mode**:
-  - `[1]` Single ephemeral container (`docker_run`, `[Recommended]` for CLI/installer/unit/permission tests)
+  - `[1]` Single ephemeral container (`docker_run`, `[Recommended]` for CLI/installer/unit/permission tests — always run the real `install.sh` on a clean distro image and mirror production topology/ports/proxy, never bypass or alter the install method)
   - `[2]` Multi-container Compose stack (`compose_up` inside `DOCKER_ALLOWED_DIRS`, for DB/API/proxy integration)
 - **Distro / Base Image**:
   - Debian/Ubuntu: `debian:bookworm-slim` (`[Recommended]` general Linux), `ubuntu:24.04`

@@ -9,7 +9,7 @@ SUPPORTED_ARCHES=""   # Space-separated (e.g. "amd64 arm64"); empty = any
 MIN_DISK_MB=20        # Minimum free disk space in MB at install target
 # Space-separated requirements:
 #   "cmd" | "cmd:logical_pkg" | "cmd>=ver[:logical_pkg]" | "probe:<name>[:logical_pkg]"
-# Built-in probes: py-venv, py-pip, pkg-config, systemd-user
+# Built-in probes: py-venv, py-pip, py-sqlite, pkg-config, systemd-user, fetch, node
 REQUIRED_CMDS=""
 
 DRY_RUN=0
@@ -25,6 +25,10 @@ IS_TTY=0
 if [ -t 1 ]; then IS_TTY=1; fi
 HAS_STDIN_TTY=0
 if [ -t 0 ]; then HAS_STDIN_TTY=1; fi
+
+has_ctrl_tty() {
+    (exec </dev/tty >/dev/tty) 2>/dev/null
+}
 
 USE_COLOR=0
 if [ "$IS_TTY" -eq 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-dumb}" != "dumb" ]; then
@@ -103,7 +107,7 @@ detect_env() {
     fi
 
     PKG_MGR="none"
-    for _pm in apt-get dnf yum pacman zypper apk xbps-install emerge nix-env brew; do
+    for _pm in apt-get dnf microdnf yum pacman zypper apk xbps-install emerge nix-env brew; do
         if command -v "$_pm" >/dev/null 2>&1; then
             PKG_MGR="$_pm"; break
         fi
@@ -147,12 +151,12 @@ detect_privileges() {
             PKG_PRIV_CMD=""
             PRIV_MODE="root"
         elif command -v sudo >/dev/null 2>&1; then
-            if sudo -n true 2>/dev/null || [ "$HAS_STDIN_TTY" -eq 1 ] || [ -r /dev/tty ]; then
+            if sudo -n true 2>/dev/null || [ "$HAS_STDIN_TTY" -eq 1 ] || has_ctrl_tty; then
                 PKG_PRIV_CMD="sudo"
                 PRIV_MODE="sudo"
             fi
         elif command -v doas >/dev/null 2>&1; then
-            if [ "$HAS_STDIN_TTY" -eq 1 ] || [ -r /dev/tty ]; then
+            if [ "$HAS_STDIN_TTY" -eq 1 ] || has_ctrl_tty; then
                 PKG_PRIV_CMD="doas"
                 PRIV_MODE="doas"
             fi
@@ -193,11 +197,19 @@ detect_privileges() {
         STATE_DIR="/var/lib/${APP_NAME}"
     fi
 
-    # Make $BIN_DIR visible to command -v during this run (for rootless portable tools)
+    # Make $BIN_DIR and standard sbin dirs visible to command -v without touching ORIG_PATH
     case ":${PATH:-}:" in
         *":${BIN_DIR}:"*) ;;
         *) PATH="${BIN_DIR}:${PATH:-}"; export PATH ;;
     esac
+    for _sbin in /usr/sbin /sbin; do
+        if [ -d "$_sbin" ]; then
+            case ":${PATH:-}:" in
+                *":${_sbin}:"*) ;;
+                *) PATH="${PATH}:${_sbin}"; export PATH ;;
+            esac
+        fi
+    done
 }
 
 run_cmd() {
@@ -240,7 +252,7 @@ confirm_prompt() {
     if [ "$HAS_STDIN_TTY" -eq 1 ]; then
         printf '%s [y/N]: ' "$_cp_msg"
         read -r _cp_ans || _cp_ans=""
-    elif [ -r /dev/tty ]; then
+    elif has_ctrl_tty; then
         printf '%s [y/N]: ' "$_cp_msg" >/dev/tty
         read -r _cp_ans </dev/tty || _cp_ans=""
     else
@@ -283,45 +295,55 @@ map_pkg() {
     _mp_logical="$1"
     _mp_mgr="${2:-$PKG_MGR}"
     case "$_mp_logical:$_mp_mgr" in
-        sqlite:apt-get|sqlite:dnf|sqlite:yum|sqlite:zypper|sqlite:apk) printf 'sqlite3' ;;
+        sqlite:apt-get|sqlite:dnf|sqlite:microdnf|sqlite:yum|sqlite:zypper|sqlite:apk) printf 'sqlite3' ;;
         sqlite:pacman|sqlite:xbps-install|sqlite:brew) printf 'sqlite' ;;
         python3-venv:apt-get)               printf 'python3-venv' ;;
         python3-venv:*)                     printf 'python3' ;;
-        python3-pip:apt-get|python3-pip:dnf|python3-pip:yum|python3-pip:zypper) printf 'python3-pip' ;;
+        python3-pip:apt-get|python3-pip:dnf|python3-pip:microdnf|python3-pip:yum|python3-pip:zypper) printf 'python3-pip' ;;
         python3-pip:pacman)                 printf 'python-pip' ;;
         python3-pip:apk)                    printf 'py3-pip' ;;
         python3-pip:*)                      printf 'python3' ;;
-        python3-dev:apt-get)                printf 'python3-dev' ;;
-        python3-dev:dnf|python3-dev:yum|python3-dev:zypper) printf 'python3-devel' ;;
-        python3-dev:apk)                    printf 'python3-dev' ;;
+        python3-dev:apt-get|python3-dev:apk) printf 'python3-dev' ;;
+        python3-dev:dnf|python3-dev:microdnf|python3-dev:yum|python3-dev:zypper) printf 'python3-devel' ;;
         python3-dev:pacman)                 printf 'python' ;;
         build:apt-get)                      printf 'build-essential' ;;
         build:pacman)                       printf 'base-devel' ;;
         build:apk)                          printf 'build-base' ;;
-        build:dnf|build:yum)                printf 'gcc make' ;;
-        build:zypper)                       printf 'gcc make' ;;
+        build:dnf|build:microdnf|build:yum|build:zypper) printf 'gcc make' ;;
         openssl-dev:apt-get)                printf 'libssl-dev' ;;
-        openssl-dev:dnf|openssl-dev:yum)    printf 'openssl-devel' ;;
-        openssl-dev:zypper)                 printf 'libopenssl-devel' ;;
         openssl-dev:apk)                    printf 'openssl-dev' ;;
+        openssl-dev:dnf|openssl-dev:microdnf|openssl-dev:yum) printf 'openssl-devel' ;;
+        openssl-dev:zypper)                 printf 'libopenssl-devel' ;;
         openssl-dev:pacman)                 printf 'openssl' ;;
         libffi-dev:apt-get|libffi-dev:apk)  printf 'libffi-dev' ;;
-        libffi-dev:dnf|libffi-dev:yum|libffi-dev:zypper) printf 'libffi-devel' ;;
+        libffi-dev:dnf|libffi-dev:microdnf|libffi-dev:yum|libffi-dev:zypper) printf 'libffi-devel' ;;
         libffi-dev:pacman)                  printf 'libffi' ;;
         pkg-config:apt-get|pkg-config:zypper) printf 'pkg-config' ;;
-        pkg-config:dnf|pkg-config:yum)      printf 'pkgconf-pkg-config' ;;
+        pkg-config:dnf|pkg-config:microdnf|pkg-config:yum) printf 'pkgconf-pkg-config' ;;
         pkg-config:pacman|pkg-config:apk)   printf 'pkgconf' ;;
-        nodejs:pacman|nodejs:apk|nodejs:dnf|nodejs:yum|nodejs:zypper) printf 'nodejs' ;;
-        nodejs:apt-get)                     printf 'nodejs' ;;
-        netcat:apt-get)                     printf 'netcat-openbsd' ;;
-        netcat:dnf|netcat:yum)              printf 'nmap-ncat' ;;
+        nodejs:pacman|nodejs:apk|nodejs:dnf|nodejs:microdnf|nodejs:yum|nodejs:zypper|nodejs:apt-get) printf 'nodejs' ;;
+        apache2:dnf|apache2:microdnf|apache2:yum) printf 'httpd' ;;
+        apache2:pacman)                     printf 'apache' ;;
+        httpd:apt-get|httpd:apk|httpd:zypper) printf 'apache2' ;;
+        httpd:pacman)                       printf 'apache' ;;
+        php-sqlite3:dnf|php-sqlite3:microdnf|php-sqlite3:yum) printf 'php-pdo' ;;
+        php-sqlite3:pacman)                 printf 'php-sqlite' ;;
+        netcat:apt-get|netcat:apk|netcat:zypper) printf 'netcat-openbsd' ;;
+        netcat:dnf|netcat:microdnf|netcat:yum) printf 'nmap-ncat' ;;
         netcat:pacman)                      printf 'openbsd-netcat' ;;
-        netcat:apk)                         printf 'netcat-openbsd' ;;
-        openssh-client:dnf|openssh-client:yum) printf 'openssh-clients' ;;
-        openssh-client:pacman|openssh-client:apk) printf 'openssh' ;;
-        iproute2:dnf|iproute2:yum)          printf 'iproute' ;;
+        openssh-client:dnf|openssh-client:microdnf|openssh-client:yum) printf 'openssh-clients' ;;
+        openssh-client:pacman|openssh-client:apk|openssh-client:zypper) printf 'openssh' ;;
+        iproute2:dnf|iproute2:microdnf|iproute2:yum) printf 'iproute' ;;
         *)                                  printf '%s' "$_mp_logical" ;;
     esac
+}
+
+_apt_exec() {
+    if run_pkg_priv env DEBIAN_FRONTEND=noninteractive apt-get "$@"; then
+        return 0
+    fi
+    # Fallback when _apt sandbox user fails inside --cap-drop / userns containers
+    run_pkg_priv env DEBIAN_FRONTEND=noninteractive apt-get -o APT::Sandbox::User=root "$@"
 }
 
 pkg_install() {
@@ -336,11 +358,12 @@ pkg_install() {
     case "$PKG_MGR" in
         apt-get)
             if [ "$APT_UPDATED" -eq 0 ]; then
-                run_pkg_priv env DEBIAN_FRONTEND=noninteractive apt-get update -qq
+                _apt_exec update -qq
                 APT_UPDATED=1
             fi
-            run_pkg_priv env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$@" ;;
+            _apt_exec install -y -qq -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "$@" ;;
         dnf)          run_pkg_priv dnf install -y -q "$@" ;;
+        microdnf)     run_pkg_priv microdnf install -y -q "$@" ;;
         yum)          run_pkg_priv yum install -y -q "$@" ;;
         pacman)       run_pkg_priv pacman -Sy --noconfirm --needed "$@" ;;
         zypper)       run_pkg_priv zypper --non-interactive install -y "$@" ;;
@@ -354,6 +377,7 @@ pkg_install() {
         brew)         run_cmd brew install "$@" ;;
         *)            return 1 ;;
     esac
+    hash -r 2>/dev/null || true
 }
 
 # Optional project-specific rootless installer hook (override in customized install.sh)
@@ -378,6 +402,7 @@ try_rootless_install() {
             _tri_left="${_tri_left} ${_tri_p}"
         fi
     done
+    hash -r 2>/dev/null || true
     [ -z "$_tri_left" ]
 }
 
@@ -389,10 +414,13 @@ is_req_met() {
             _irm_rest="${_irm_spec#probe:}"
             _irm_probe="${_irm_rest%%:*}"
             case "$_irm_probe" in
-                py-venv)      command -v python3 >/dev/null 2>&1 && python3 -m venv --help >/dev/null 2>&1 ;;
+                py-venv)      (command -v python3 >/dev/null 2>&1 && python3 -c 'import venv, ensurepip' >/dev/null 2>&1) || command -v uv >/dev/null 2>&1 ;;
                 py-pip)       command -v python3 >/dev/null 2>&1 && python3 -m pip --version >/dev/null 2>&1 ;;
-                pkg-config)   command -v pkg-config >/dev/null 2>&1 ;;
+                py-sqlite)    command -v python3 >/dev/null 2>&1 && python3 -c 'import sqlite3' >/dev/null 2>&1 ;;
+                pkg-config)   command -v pkg-config >/dev/null 2>&1 || command -v pkgconf >/dev/null 2>&1 ;;
                 systemd-user) command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1 ;;
+                fetch)        command -v curl >/dev/null 2>&1 || command -v wget >/dev/null 2>&1 ;;
+                node)         command -v node >/dev/null 2>&1 || command -v nodejs >/dev/null 2>&1 ;;
                 *)            return 1 ;;
             esac
             return $?
@@ -421,9 +449,13 @@ req_logical_pkg() {
             _rlp_rest="${_rlp_spec#probe:}"
             case "$_rlp_rest" in
                 *:*) printf '%s' "${_rlp_rest#*:}" ;;
-                py-venv) printf 'python3-venv' ;;
-                py-pip)  printf 'python3-pip' ;;
-                *)       printf '%s' "$_rlp_rest" ;;
+                py-venv)      printf 'python3-venv' ;;
+                py-pip)       printf 'python3-pip' ;;
+                py-sqlite)    printf 'python3' ;;
+                fetch)        printf 'curl' ;;
+                node)         printf 'nodejs' ;;
+                systemd-user) printf '' ;;
+                *)            printf '%s' "$_rlp_rest" ;;
             esac
             ;;
         *\>=*)
@@ -450,8 +482,9 @@ ensure_deps() {
     for _ed_s in $_ed_specs; do
         if ! is_req_met "$_ed_s"; then
             _ed_log=$(req_logical_pkg "$_ed_s")
-            _ed_map=$(map_pkg "$_ed_log")
             _ed_missing_specs="${_ed_missing_specs} ${_ed_s}"
+            [ -n "$_ed_log" ] || continue
+            _ed_map=$(map_pkg "$_ed_log")
             case " $_ed_missing_logical " in
                 *" $_ed_log "*) ;;
                 *) _ed_missing_logical="${_ed_missing_logical} $_ed_log" ;;
@@ -467,6 +500,11 @@ ensure_deps() {
 
     [ -n "$_ed_missing_specs" ] || return 0
     info "Missing requirements:${_ed_missing_specs}"
+    if [ "$DRY_RUN" -eq 1 ]; then
+        info "[dry-run] Would install missing packages:${_ed_missing_mapped:- none (runtime probe only)}"
+        return 0
+    fi
+    [ -n "$_ed_missing_mapped" ] || die "Missing runtime requirements cannot be auto-installed:${_ed_missing_specs}"
 
     if [ "$FORCE_ROOTLESS" -eq 0 ] && { [ "$UID_NUM" -eq 0 ] || [ -n "$PKG_PRIV_CMD" ] || [ "$PKG_MGR" = "brew" ] || [ "$PKG_MGR" = "nix-env" ]; }; then
         # shellcheck disable=SC2086
@@ -489,6 +527,7 @@ ensure_deps() {
     fi
 
     if [ "$DRY_RUN" -eq 0 ]; then
+        hash -r 2>/dev/null || true
         for _ed_s in $_ed_missing_specs; do
             is_req_met "$_ed_s" || die "Requirement still unsatisfied after install: $_ed_s"
         done
@@ -574,9 +613,9 @@ install_bin() {
 create_venv() {
     _cv_dir="$1"
     if command -v uv >/dev/null 2>&1; then
-        run_cmd uv venv "$_cv_dir"
+        run_priv uv venv --seed "$_cv_dir"
     else
-        run_cmd python3 -m venv "$_cv_dir"
+        run_priv python3 -m venv "$_cv_dir"
     fi
 }
 

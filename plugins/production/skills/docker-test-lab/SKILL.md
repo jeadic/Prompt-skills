@@ -26,6 +26,7 @@ Run ephemeral functional, installer, permission, and integration tests on the re
 
 1. **Pre-scan & MCP check** *(explore before asking)*:
    - Inspect workspace manifests (`Dockerfile`, `docker-compose*.yml`, `install.sh`, `pyproject.toml`, `package.json`, existing tests) silently.
+   - If `install.sh` exists (or installer testing is requested), also load **`uli`** (`SKILL.md` + `references/pkg-matrix.md` + `references/uli-verifier-soul.md`) before testing so `docker-test-lab` and `uli` share the exact dependency/service/rootless contract.
    - Call `docker_ps` (or `compose_ps`) to confirm `docker-remote` MCP connectivity and check existing container names to avoid collisions.
 2. **Mandatory `grill-me` interview** *(before provisioning)*:
    - Read `grill-me` if installed, and follow [interview-matrix.md](./references/interview-matrix.md): ask max 2-3 focused questions per turn with numbered options + `[Recommended]` defaults to lock down:
@@ -34,9 +35,12 @@ Run ephemeral functional, installer, permission, and integration tests on the re
      3. **Users & privileges** (`docker_exec` with `user="root"` vs unprivileged `user="testuser"`, rootless `~/.local`, `chmod`/`chown` inside `--cap-drop=ALL` + `no-new-privileges` sandbox — no setuid `sudo`/`doas` escalation).
      4. **Tests & pass criteria** (exact commands, negative checks, expected exit codes/outputs).
    - Output a crisp spec summary and wait for user confirmation before Step 3.
-3. **Provision, upload & execute**:
-   - Follow [mcp-execution-and-cleanup.md](./references/mcp-execution-and-cleanup.md): provision with unique test name (`test-lab-*`), upload code via `container_upload`, run setup & tests via `docker_exec`, and inspect failures with `docker_logs` / `docker_inspect` / `docker_stats`.
-4. **Mandatory cleanup & verification**:
+3. **Provision, upload & execute (Real Install, Zero Simulation)**:
+   - Follow [mcp-execution-and-cleanup.md](./references/mcp-execution-and-cleanup.md): provision with valid sandbox prefix (`test-lab-*` or `lab-*`), upload code via `container_upload`, run setup & tests via `docker_exec`, and inspect failures with `docker_logs` / `docker_inspect` / `docker_stats`.
+   - **Never bypass `install.sh` with a custom `Dockerfile` `COPY`**: on fresh OS containers (`debian:bookworm-slim`, `ubuntu:24.04`, `alpine:3.20`), execute `/workspace/install.sh --yes` directly (plus `--rootless` / `--uninstall` / re-run idempotency), start the deployed service/web server, curl live endpoints (positive + negative 403/HTTPS checks), and verify no fallback data directory was created inside the webroot.
+   - **Two-way `uli` remediation loop**: whenever a real container test fails due to missing dependencies, unconfigured Apache/Nginx/systemd drop-ins, CRLF line endings, stale modules, default `index.html`, or permission bugs, fix `install.sh` and app configs using **`uli`** rules, re-run `uli-verifier` checks, re-upload with `container_upload`, and re-test in a clean container until every assertion passes.
+4. **Mandatory cleanup, verification & report**:
    - Execute `docker_rm(container=..., force=True)` (or `compose_down`) in a guaranteed teardown step — **even if Step 3 fails**.
-   - Run `docker_ps(all=True)` (and `compose_ps` if Compose was used) to confirm zero leftover test containers/stacks, and report exact pass/fail results plus cleanup status.
+   - Run `docker_ps(all=True)` (and `compose_ps` if Compose was used) to confirm zero leftover test containers/stacks.
+   - Always deliver a structured **Test Report** (artifact for multi-check runs) covering: target/image, errors found and fixed (`uli` loop), exact pass/fail table with observed outputs/exit codes, and cleanup confirmation.
 

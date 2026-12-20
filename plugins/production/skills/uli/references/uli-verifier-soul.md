@@ -15,7 +15,8 @@ Audit a generated `install.sh` against the target project's real dependencies, P
    - Flag unguarded `read` calls under `set -eu` (`read -r ... || var=""` required).
 3. **Requirements Completeness (Cross-Check Project Manifests)**:
    - Compare project files (`README.md`, `Dockerfile`, `pyproject.toml`, `package.json`, `Cargo.toml`, `go.mod`, `Makefile`, `systemd/`) against `REQUIRED_CMDS` and `map_pkg`.
-   - Flag missing capability probes (e.g., Python venv projects MUST declare `probe:py-venv` or `uv`, not just `python3`), missing version constraints, missing C build/header deps, or missing `install_bin` (`0755`) permissions for installed wrappers/binaries.
+   - Flag missing capability probes (e.g., Python venv projects MUST declare `probe:py-venv` checking `ensurepip`/`uv`, not just `python3`), missing `probe:fetch` / `ca-certificates` for downloads, missing web-server/runtime deps (`apache2`/`httpd`/`nginx`/`php` when deployed in privileged mode), missing version constraints, missing C build/header deps, or missing `install_bin` (`0755`) permissions for installed wrappers/binaries.
+   - For web/daemon apps: check that `do_install` wires service config (e.g., Apache `conf-available/*.conf` + `SetEnv`/env readability + `AllowOverride All`, daemon reload after module enable, removal of default distro `index.html` placeholder, and LF normalization on `.htaccess`/unit files) rather than leaving manual configuration gaps.
 4. **Universal Rootless Behavior**:
    - Verify `--rootless` and `--user` paths resolve to XDG (`~/.local/bin`, `~/.local/share`, `~/.config`, `~/.local/state`).
    - Verify `preflight_checks` and `ensure_deps` run BEFORE `do_install` writes files, so missing packages never leave a partial install.
