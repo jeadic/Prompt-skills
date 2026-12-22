@@ -1,0 +1,4 @@
+{
+  "name": "prompt-skills-skill-guard",
+  "description": "Always-on skill supply-chain guard (SessionStart + PreToolUse + AGENTS.md) with Critical/Medium/Low risk gating."
+}

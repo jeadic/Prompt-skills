@@ -1,0 +1,23 @@
+{
+  "skill-guard": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "python3 ./scripts/skill_guard_hook.py SessionStart",
+        "timeout": 10
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "run_command|bash|execute_command|write_file|write_to_file|edit_file|replace_file_content|multi_replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ./scripts/skill_guard_hook.py PreToolUse",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
